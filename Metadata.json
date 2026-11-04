@@ -1,0 +1,43 @@
+{
+    "@context": "https://schema.org/",
+    "@type": "Dataset",
+    "name": "Soil Moisture Data",
+    "description": "Soil Moisture Data",
+    "publisher": {
+        "@type": "Organization",
+        "name": "German Federal Institute of Hydrology",
+        "url": "https://www.bafg.de",
+        "subOrganization": {
+            "@type": "Organization",
+            "name": "International Centre for Water Resources and Global Change (ICWRGC)",
+            "url": "https://waterandchange.org/"
+        }
+    },
+    "distribution": {
+        "@type": "DataDownload",
+        "name": "ISMN Soil Moisture Network - Data Download",
+        "contentUrl": "https://ismn.earth"
+    },
+    "download_info": {
+        "created": "2026-11-03T09:09:34.453236+00:00",
+        "networks": "['SNOTEL', 'USCRN']",
+        "networks_list": [
+            "SNOTEL",
+            "USCRN"
+        ],
+        "swlng": -106.2133,
+        "nelng": -105.3784,
+        "swlat": 38.8052,
+        "nelat": 40.6056,
+        "start_date": "2022-11-03",
+        "end_date": "2026-11-03",
+        "format": "own",
+        "fill_nan": false,
+        "g_flag_only": false,
+        "variables": "Soil Moisture, ",
+        "climates": "Tropical, Arid, Temperate, Cold, Water, Polar",
+        "landcovers": "Crop land, Tree cover, Grassland, Lichens and mosses, Sparse vegetation, Urban areas, Bare areas, Water bodies, Permanent snow and ice",
+        "depth_from": 0.0,
+        "depth_to": 255.0
+    }
+}
