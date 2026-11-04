@@ -1,3 +1,12 @@
+---
+name: cs435-Template
+about: Creates a task and checklist to use before marking complete
+title: ''
+labels: ''
+assignees: ''
+
+---
+
 ### Background
 <!-- Add necessary context or background -->
 
