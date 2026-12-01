@@ -3,7 +3,7 @@ BNZ-LTER;Q;Questionable
 BNZ-LTER;M;Missing
 BNZ-LTER;G;Good
 BNZ-LTER;E;EstimatedMissing
-COSMOS-UK;4;Too few sample - Data with too few half hourly samples.For variables that are a sum or average of numerous continuous readings in the preceding half hour period; if less than a third of these readings are missing the measurement is considered unreliable and data are removed.
+COSMOS-UK;4;"Too few sample - Data with too few half hourly samples.For variables that are a sum or average of numerous continuous readings in the preceding half hour period; if less than a third of these readings are missing the measurement is considered unreliable and data are removed."
 COSMOS-UK;32;Diagnostic flag - Data that has been assigned a diagnostic flag by the instrument.
 COSMOS-UK;8;Low power - Data recorded where battery voltage is low.Low battery power can mean measurements are missing or unreliable. If the battery pack voltage goes below 11V the associated data will be removed.
 COSMOS-UK;64;Out of range - Data that are outside an acceptable range for that variable.Each variable measured at each site has a minimum and maximum value set. If the measurement of this particular variable goes out of this range it will be removed.
@@ -36,7 +36,7 @@ MOL-RAO;M;Missing
 MOL-RAO;B;Bad
 MOL-RAO;U;Unchecked
 RISMA;Out_of_WFV_range;activated if the Soil Moisture (m3/m3) is less than 0.02 or greater than 0.60
-RISMA;Out_of_WFV_average_range;activated if Soil Moisture value (m3/m3) is more than 10% different from the average, ie if there are sudden changes in soil moisture (these could be due to rain events or data noise; the flag is there to assist in interpretation along with rain gauge data)
+RISMA;Out_of_WFV_average_range;"activated if Soil Moisture value (m3/m3) is more than 10% different from the average, ie if there are sudden changes in soil moisture (these could be due to rain events or data noise; the flag is there to assist in interpretation along with rain gauge data)"
 RISMA;Frozen_soil;activated if the soil temperature is below zero degrees Celsius and indicates that the soil moisture readings should not be used
 RISMA;Out_of_RDC_range;activated when Real Dielectric Permittivity (RDC) is less than 2.4
 RISMA;DLT_ge_1.5;activated when the Dielectric Loss Tangent (DLT = Imaginary Dielectric Permittivity / RealDielectric Permittivity) is equal to or larger than 1.5
@@ -87,18 +87,18 @@ TERENO;4_4012;approved upload - baddata - max
 TERENO;4_1001;approved upload - unevaluated - unevaluated
 TERENO;4_4023;approved upload - baddata - frozen
 TERENO;4_4024;approved upload - baddata - bad quality
-TERENO;4_18;data level 2c ""approved upload"", generic flag ""bad data"", qualifierid ""isolated spike""
+TERENO;4_18;data level 2c 'approved upload', generic flag 'bad data', qualifierid 'isolated spike'
 TERENO;4_3012;approved upload - suspicious - max
 TERENO;noData;no Data
 TERENO;4_2026;approved upload - ok - moderate quality
 TERENO;4_4011;approved upload - baddata - min
 TERENO;4_3044;approved upload - suspicious - no data change
 TERENO;4_3036;approved upload - suspicious - technical disturbance
-TERENO;4_19;data level 2c "approved upload", generic flag "bad data", qualifierid "sensor is out of order or delivers unplausible or meaningless data"
-TERENO;4_2;data level 2c "approved upload", generic flag "good or acceptable data", qualified "good or acceptable data"
+TERENO;4_19;data level 2c 'approved upload', generic flag 'bad data', qualifierid 'sensor is out of order or delivers unplausible or meaningless data'
+TERENO;4_2;data level 2c 'approved upload', generic flag 'good or acceptable data', qualified 'good or acceptable data'
 TERENO;4_2025;approved upload - ok - good quality
 TERENO;4_4022;approved upload - baddata - data not plausible
-TERENO;4_15;data level 2c "approved upload", generic flag "bad data", qualifierid "irregular data (NaN, infinite)"
+TERENO;4_15;data level 2c 'approved upload', generic flag 'bad data', qualifierid 'irregular data (NaN, infinite)'
 TERENO;4_3037;approved upload - suspicious - maintenance disturbance
 TERENO;4_4059;approved upload - baddata - max preciptiation 5d
 TERENO;4_3023;approved upload - suspicious - frozen
