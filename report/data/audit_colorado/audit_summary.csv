@@ -1,0 +1,20 @@
+metric,value
+data_dir,/home/luna/CSU/CS-435 Big Data/finalp/ismn-data/colorado
+years,all
+networks,9
+stations,91
+files,2123
+files_with_no_rows,0
+rows,91741552
+good_rows,73387723
+good_share,0.7999
+missing_rows,9540791
+missing_share,0.0942
+bad_lines,0
+duplicate_timestamps,0
+stations_with_sm_target,88
+stations_with_precipitation,25
+stations_with_air_temperature,87
+stations_with_soil_temperature,82
+stations_without_climate_class,0
+stations_without_soil_texture,0
