@@ -87,7 +87,7 @@ TERENO;4_4012;approved upload - baddata - max
 TERENO;4_1001;approved upload - unevaluated - unevaluated
 TERENO;4_4023;approved upload - baddata - frozen
 TERENO;4_4024;approved upload - baddata - bad quality
-TERENO;4_18;data level 2c "approved upload", generic flag "bad data", qualifierid "isolated spike"
+TERENO;4_18;data level 2c ""approved upload"", generic flag ""bad data"", qualifierid ""isolated spike""
 TERENO;4_3012;approved upload - suspicious - max
 TERENO;noData;no Data
 TERENO;4_2026;approved upload - ok - moderate quality
