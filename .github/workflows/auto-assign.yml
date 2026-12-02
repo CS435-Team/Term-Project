@@ -11,9 +11,16 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+    # pozil/auto-assign-issue only understands issue events and crashes on
+    # pull requests ("Couldn't find issue info in current context").
     - name: 'Auto-assign issue'
+      if: github.event_name == 'issues'
       uses: pozil/auto-assign-issue@v1
       with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           assignees: LetsgetDangerousX
-          numOfAssignee: 1
+    - name: 'Auto-assign pull request'
+      if: github.event_name == 'pull_request'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh api -X POST "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/assignees" -f 'assignees[]=LetsgetDangerousX'
