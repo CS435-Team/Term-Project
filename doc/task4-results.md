@@ -69,3 +69,28 @@ PYSPARK_PYTHON="$(command -v python)" spark-submit \
   --start-date 2016-12-01 --end-date 2026-11-30 \
   --min-partitions 4
 
+```
+
+Raw inputs retain available history; the parser applies the date bounds.
+Raw data and generated Parquet remain outside Git.
+
+## Teammate handoff
+Download the Colorado or Southwest archive from Teams and upload it to
+your SSH account. Extract each into a separate directory:
+
+```bash
+mkdir -p colorado-parquet southwest-parquet
+tar -xzf colorado-parquet-20161201-20261130.tar.gz -C colorado-parquet
+tar -xzf southwest-parquet-20161201-20261130.tar.gz -C southwest-parquet
+```
+
+Read the complete measurements/ directory with Spark to discover partition
+columns. Colorado is included in Southwest; do not combine the datasets.
+Station joins use network + station. Timestamps are UTC.
+
+## Limitations
+wholeTextFiles loads each individual input file whole.
+Verification scripts reference the original run paths; adjust for other copies.
+Spot-checks cover selected records, not every field of every record.
+Quality/coverage audit decisions belong to #3; cleaning and daily aggregation
+belong to #5.
