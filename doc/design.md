@@ -24,6 +24,7 @@ Can a Random Forest predict tomorrow's soil moisture better than just assuming t
 - Drop impossible values
 - Skip days missing more than 20% of their hourly readings
 - Note for the report: about 65% of 5 cm readings are "good," so most winter days drop out.
+- Note for the report: results apply to unfrozen conditions. Frozen soil is excluded because freezing changes sensor readings without any real loss of water.
 
 ## Research questions
 - **Prediction quality:** Does Random Forest predict tomorrow's average soil moisture at 5 cm with lower MAE than persistence ("tomorrow = today"), on 2026 data and on stations it never trained on, and at 3 and 7 days ahead?
