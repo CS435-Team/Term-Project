@@ -14,6 +14,10 @@ Can a Random Forest predict tomorrow's soil moisture better than just assuming t
 | Dates | Dec 1, 2016 to Nov 30, 2026 (10 years) | Wider than the proposal's 2022–2026; the report explains why (more snowmelt seasons, more data). |
 | Size | 233 stations, 173.1 million hourly rows, 4.38 GiB raw | Connor's count. Border stations still need checking. |
 
+**Two datasets**
+- **Colorado only (dev set):** small, for building and debugging the pipeline without overloading the cluster.
+- **Full Southwest (CO, UT, NM, AZ):** the large set, used for final results and the Spark scaling test.
+
 ## What we predict
 - Main: tomorrow's average soil moisture at 5 cm *(matches proposal)*
 - Twist: also predict 3 and 7 days ahead with the same model and inputs. "Tomorrow = today" gets worse the further out you go, so this shows where the model really helps.
@@ -29,6 +33,7 @@ Can a Random Forest predict tomorrow's soil moisture better than just assuming t
 ## Research questions
 - **Prediction quality:** Does Random Forest predict tomorrow's average soil moisture at 5 cm with lower MAE than persistence ("tomorrow = today"), on 2026 data and on stations it never trained on, and at 3 and 7 days ahead?
 - **Spark scaling:** How does the same pipeline's runtime change with 1, 5 and 10 years of data, using 1, 2 and 4 executors? Record runtime and speedup.
+- **Station attributes:** Does adding each station's soil and climate attributes (soil texture, climate class, etc.) lower MAE by more than 10% compared with the same model without them? Pass if yes, fail if not. *(Lena's idea)*
 
 ## Train/test split
 - Hold out whole stations (from the proposal).
@@ -39,3 +44,4 @@ The rubric's biggest item is level of challenge (3 of 8 points). The Spark scali
 
 ## Change log
 - 2026-12-01: agreed by Amber, Connor and Lena.
+- 2026-12-01: added the station-attributes question and the Colorado dev set (Lena).
