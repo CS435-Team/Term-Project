@@ -10,7 +10,7 @@ import io
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 from urllib.parse import unquote, urlparse
@@ -30,12 +30,14 @@ def number(text):
 
 
 def file_identity(uri):
-    path = unquote(urlparse(uri).path)
+    # Hadoop may return literal '#' characters in station paths (Cascade#2).
+    # These are filename characters, not URI fragments.
+    path = unquote(urlparse(uri, allow_fragments=False).path)
     network, station, name = path.rsplit('/', 3)[-3:]
     return network, station, name
 
 
-def parse_measurement(item):
+def parse_measurement(item, start_date=None, end_date=None):
     uri, content = item
     network, station, name = file_identity(uri)
     # Parse the fixed filename suffix from the right; station names may contain underscores.
@@ -63,6 +65,10 @@ def parse_measurement(item):
             raise ValueError(f'Unsupported record format: {uri}:{line_number}')
         try:
             timestamp = datetime.strptime(' '.join(fields[:2]), '%Y/%m/%d %H:%M').replace(tzinfo=timezone.utc)
+            if start_date is not None and timestamp < start_date:
+                continue
+            if end_date is not None and timestamp >= end_date:
+                continue
             value = number(fields[2])
         except ValueError as exc:
             raise ValueError(f'Invalid timestamp/value: {uri}:{line_number}: {line}') from exc
@@ -98,7 +104,18 @@ def main():
     parser.add_argument('--networks', nargs='+', default=['SNOTEL', 'USCRN'])
     parser.add_argument('--output', help='New output URI; must not already exist')
     parser.add_argument('--min-partitions', type=int, default=4)
+    parser.add_argument('--start-date', help='Inclusive UTC date, YYYY-MM-DD')
+    parser.add_argument('--end-date', help='Inclusive UTC date, YYYY-MM-DD')
     args = parser.parse_args()
+    try:
+        start_date = (datetime.strptime(args.start_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+                      if args.start_date else None)
+        end_date = (datetime.strptime(args.end_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+                    + timedelta(days=1) if args.end_date else None)
+    except ValueError:
+        parser.error('Dates must be valid YYYY-MM-DD dates')
+    if start_date and end_date and start_date >= end_date:
+        parser.error('start-date must not be after end-date')
     if args.min_partitions < 1:
         parser.error('min-partitions must be positive')
     if any(not re.fullmatch(r'[A-Za-z0-9_-]+', n) for n in args.networks):
@@ -129,8 +146,12 @@ def main():
         input_files = files.count()
         if not input_files:
             raise ValueError('No measurement files found')
-        records = files.flatMap(parse_measurement).persist(StorageLevel.DISK_ONLY)
+        records = files.flatMap(
+            lambda item: parse_measurement(item, start_date, end_date)
+        ).persist(StorageLevel.DISK_ONLY)
         input_rows = records.count()
+        if not input_rows:
+            raise ValueError('No measurement records in the requested date range')
         schema = ('network string, station string, lat double, lon double, elev double, '
                   'variable string, depth_from double, depth_to double, sensor string, '
                   'ts_utc timestamp, value double, ismn_flag string, provider_flag string, '
@@ -163,6 +184,9 @@ def main():
         config_keys = ['spark.executor.instances', 'spark.executor.cores', 'spark.executor.memory',
                        'spark.cores.max', 'spark.driver.memory', 'spark.dynamicAllocation.enabled']
         summary = dict(input_root=root, output=output, input_files=input_files,
+                       start_date_inclusive_utc=args.start_date,
+                       end_date_inclusive_utc=args.end_date,
+                       row_count_scope='Parsed records within requested dates, before quality filtering',
                        input_measurement_rows=input_rows, output_measurement_rows=readback_rows,
                        static_metadata_rows=static_rows, station_location_rows=locations.count(),
                        quality_filtering=False, spark_version=spark.version, master=sc.master,
