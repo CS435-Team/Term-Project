@@ -29,6 +29,7 @@ longer belongs, asks first, rewrites stations.csv):
 
 Expected on the 2026-11-30 archive, exclusion list applied:
     colorado       91 stations,  9 networks,  2,123 .stm files,  2.50 GB (none of the four are in Colorado)
+    four_corners   402 stations, 10 networks,  7,703 .stm files, 11.49 GB (CO 91, UT 190, AZ 66, NM 55)
     north_america  1,447 stations, 13 networks, 25,686 .stm files, 39.68 GB
 With --keep-excluded, north_america is 1,530 stations, 17 networks, 26,346 files, 39.86 GB.
 """

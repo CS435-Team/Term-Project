@@ -76,12 +76,35 @@ Method, in one line: **read each station's latitude/longitude from a file header
 | Region | Latitude | Longitude | Accuracy |
 |---|---|---|---|
 | `colorado` | 37.0 to 41.0 | -109.06 to -102.04 | good: nearest station is 5.8 km from the box edge |
+| `four_corners` (CO, NM, UT, AZ) | state outlines, inside 31.33 to 42.0 | inside -114.82 to -102.04 | good: straight survey lines except Arizona's river and Mexican borders, drawn to about 10 km |
 | `conus` (lower 48) | 24.5 to 49.5 | -125.0 to -66.5 | rough: also catches 10 Canadian RISMA stations |
 | `north_america` | 5.0 to 85.0 | -170.0 to -50.0 | rough by design; all stations are in US or Canadian networks |
 | hemisphere | latitude >= 0 is north | | exact |
 
 - Colorado: the state's legal borders are latitude/longitude lines. The surveyed border wanders slightly, but no station is close enough for that to change its membership.
 - Lower 48: exact only when combined with US-only networks (SNOTEL, USCRN, SCAN).
+
+### Four Corners states (added 2026-12-01)
+
+Colorado, New Mexico, Utah and Arizona as one dataset, cut from the North America folder.
+
+- Why not one box: a box around the four states also takes in strips of Wyoming, Nebraska, Texas, Oklahoma, Nevada, California and Mexico. On our data that is 29 extra stations (0.89 GB), 15 of them SNOTEL.
+- Method: one outline per state (`STATE_OUTLINES` in `prep/regions.py`), point-in-outline test by ray casting (`point_in_polygon`): count how many outline edges lie due east of the station; odd means inside.
+- Colorado, Utah and most of New Mexico are straight lines. Arizona's west side follows the Colorado River and is drawn with 11 points.
+- Border check: 20 stations lie within 12 km of the outer border. All are next to straight survey lines except two GPS stations on the California bank of the Colorado River, which are correctly left out.
+- Nesting: `colorado` is inside `four_corners`, which is inside `conus`.
+
+| State | Stations | `.stm` files | Size | Main networks |
+|---|---|---|---|---|
+| Utah | 190 | 4,121 | 7.26 GB | SNOTEL 139, SCAN 33, PBO_H2O 14 |
+| Colorado | 91 | 2,123 | 2.50 GB | SNOTEL 52, SOILSCAPE 9, iRON 7 |
+| Arizona | 66 | 542 | 0.65 GB | SOILSCAPE 34, COSMOS 12, SNOTEL 11 |
+| New Mexico | 55 | 917 | 1.09 GB | SNOTEL 17, SOILSCAPE 13, PBO_H2O 9, SCAN 8 |
+| **Four Corners** | **402** | **7,703** | **11.49 GB** | SNOTEL 219, SOILSCAPE 56, SCAN 44, PBO_H2O 32, COSMOS 23, USCRN 14 |
+
+- Ten networks in all (also iRON 7, CW3E 5, ARM 1, USDA-ARS 1). The four dropped networks have no stations here.
+- Utah is 63% of the bytes and SNOTEL is 73% (8.37 GB), so this dataset is mostly mountain snow sites.
+- Precipitation: only USCRN (14 stations) and SCAN (44) measure it here.
 - `conus` and the hemispheres are labels, not separate folders.
 
 ## 4. What the code does

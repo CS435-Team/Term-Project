@@ -128,6 +128,11 @@ def add_region_columns(manifest: pd.DataFrame) -> pd.DataFrame:
     """
     # TODO: start everything at REGION_OTHER, then assign in REVERSE
     #       REGION_ORDER so the most specific box is written last.
+    # NOTE: a box test alone is wrong for regions with outlines
+    #       (regions.REGION_SHAPES, e.g. four_corners). Simplest correct way:
+    #       take one (latitude, longitude) per station, call
+    #       regions.region_of() on each, and map the labels back. There are
+    #       only a few thousand stations, so plain Python is fast enough.
     raise NotImplementedError
 
 

@@ -37,7 +37,7 @@ The manifest labels every sensor file, then filters. Filters combine with AND.
 
 | Option | Values | Notes |
 |---|---|---|
-| `--region` | `colorado`, `conus`, `north_america` | nested lat/lon boxes; `region` column holds the most specific label |
+| `--region` | `colorado`, `four_corners`, `conus`, `north_america` | nested; lat/lon boxes, plus state outlines for `four_corners` (CO, NM, UT, AZ); `region` column holds the most specific label |
 | `--hemisphere` | `north`, `south` | latitude >= 0 is north |
 | `--networks` | e.g. `SNOTEL USCRN` | proposal scope is these two |
 | `--keep-excluded` | flag | ICN, IOWA, AWDN and FLUXNET-AMERIFLUX are dropped by default (`networks.py`, reasons in NOTES.md) |
@@ -48,6 +48,7 @@ Measured on the full extraction (one header read per station, 2026-11-30):
 | Scope | Stations | `.stm` files | Size | Networks |
 |---|---|---|---|---|
 | Colorado | 91 | 2,123 | 2.50 GB | 9 |
+| Four Corners (CO, NM, UT, AZ; four networks dropped) | 402 | 7,703 | 11.49 GB | 10 |
 | Lower 48 (`conus`) | 1,410 | 23,505 | 35.69 GB | 16 |
 | North America | 1,530 | 26,346 | 39.86 GB | 17 |
 | Whole archive | 3,332 | 37,533 | 49.5 GB | 91 |
