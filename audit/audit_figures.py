@@ -7,6 +7,9 @@ into <audit-dir>/figures (or --out).
   good_by_month.png        share of target readings flagged G, per calendar month
   station_days.png         stations by % of days passing the coverage rule
   missing_by_variable.png  stations without each variable, and hours missing
+  station_months.png       station by month grid: % of days with good target data
+  stations_by_month.png    how many stations report, and how many are usable, each month
+The last two need station_months.csv and are skipped for an audit folder without it.
 """
 import argparse
 import csv
@@ -16,6 +19,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import MaxNLocator
 
 INK, MUTED, GRID = '#191919', '#666666', '#e4e4e4'
@@ -25,6 +29,11 @@ SPARE_COLORS = ['#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'
 STATION_COLOR = '#6a4ce2'        # not a network colour: these bars count stations of every network
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 MAX_FLAGS = 8
+# One hue, light to dark, for "how much". Cells with no reading at all get NO_DATA
+# instead, so "nothing recorded" cannot be mistaken for "recorded, none good".
+SHARE_CMAP = LinearSegmentedColormap.from_list('share', ['#dce9fb', '#8ab6ee', '#257de0', '#0b3a82'])
+NO_DATA = '#ececec'
+USABLE_MONTH_PCT = 80            # a station-month counts as usable from this % of days passing
 
 
 def read(path):
@@ -161,6 +170,88 @@ def missing_by_variable(rows, path):
          'Right: absent hours over the full window, all depths.')
 
 
+def month_axis(rows):
+    """Every month from the first to the last one present, and the January ticks."""
+    present = sorted({r['month'] for r in rows})
+    year, mon = int(present[0][:4]), int(present[0][5:7])
+    months = []
+    while f'{year:04d}-{mon:02d}' <= present[-1]:
+        months.append(f'{year:04d}-{mon:02d}')
+        year, mon = year + mon // 12, mon % 12 + 1
+    ticks = [i for i, m in enumerate(months) if m.endswith('-01')]
+    return months, ticks, [months[i][:4] for i in ticks]
+
+
+def station_months(rows, path):
+    months, ticks, tick_labels = month_axis(rows)
+    column = {m: i for i, m in enumerate(months)}
+    good_days = defaultdict(float)
+    for r in rows:
+        good_days[(r['network'], r['station'])] += float(r['days_good_ok'])
+    # Networks together, best-covered station on top inside each.
+    stations = sorted(good_days, key=lambda k: (k[0], -good_days[k], k[1]))
+    line = {k: i for i, k in enumerate(stations)}
+    grid = [[float('nan')] * len(months) for _ in stations]
+    for r in rows:
+        grid[line[(r['network'], r['station'])]][column[r['month']]] = float(r['pct_days_good_ok'])
+    cmap = SHARE_CMAP.copy()
+    cmap.set_bad(NO_DATA)
+    fig, ax = plt.subplots(figsize=(9.5, max(3.0, 0.13 * len(stations) + 1.9)), layout='constrained')
+    image = ax.imshow(grid, aspect='auto', cmap=cmap, vmin=0, vmax=100, interpolation='nearest')
+    ax.set_xticks(ticks, tick_labels)
+    ax.set_yticks(range(len(stations)), [k[1] for k in stations])
+    ax.tick_params(colors=MUTED, length=0, labelsize=9)
+    ax.tick_params(axis='y', labelsize=6 if len(stations) <= 90 else 4)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    networks = sorted({k[0] for k in stations})
+    for network in networks:
+        lines = [line[k] for k in stations if k[0] == network]
+        if lines[0] > 0:
+            ax.axhline(lines[0] - 0.5, color='white', linewidth=2.5)
+        ax.text(len(months) + 0.3, (lines[0] + lines[-1]) / 2, f'{network} ({len(lines)})',
+                rotation=270, va='center', ha='left', fontsize=8, color=INK)
+    bar = fig.colorbar(image, ax=ax, location='top', shrink=0.35, aspect=30, anchor=(1.0, 0.0), pad=0.01)
+    bar.set_label('% of days in the month that pass', fontsize=8, color=MUTED)
+    bar.ax.tick_params(labelsize=7, colors=MUTED, length=0)
+    bar.outline.set_visible(False)
+    save(fig, path, 'When each station has good soil moisture near 5 cm',
+         'A day passes with at least 20 hours flagged G. Grey: no reading at all that month. '
+         'Stations sorted by passing days within each network.')
+
+
+def stations_by_month(rows, path):
+    months, ticks, tick_labels = month_axis(rows)
+    column = {m: i for i, m in enumerate(months)}
+    networks = sorted({r['network'] for r in rows})
+    total = {n: len({r['station'] for r in rows if r['network'] == n}) for n in networks}
+    reporting = {n: [0] * len(months) for n in networks}
+    usable = {n: [0] * len(months) for n in networks}
+    for r in rows:
+        reporting[r['network']][column[r['month']]] += 1
+        usable[r['network']][column[r['month']]] += float(r['pct_days_good_ok']) >= USABLE_MONTH_PCT
+    fig, axes = plt.subplots(len(networks), 1, figsize=(9.5, 2.3 * len(networks) + 1.3), sharex=True,
+                             layout='constrained', squeeze=False)
+    xs = range(len(months))
+    for ax, network in zip(axes[:, 0], networks):
+        ax.plot(xs, reporting[network], color=MUTED, linewidth=1.5)
+        ax.plot(xs, usable[network], color=color_of(network, networks), linewidth=2)
+        ax.annotate('any reading', (xs[-1], reporting[network][-1]), xytext=(6, 0),
+                    textcoords='offset points', va='center', fontsize=8, color=MUTED)
+        ax.annotate('usable', (xs[-1], usable[network][-1]), xytext=(6, 0),
+                    textcoords='offset points', va='center', fontsize=8, color=INK)
+        ax.set_title(f'{network}   ({total[network]} stations with a sensor near 5 cm)', loc='left',
+                     fontsize=9.5, color=INK)
+        ax.set_ylim(0, total[network] * 1.08 + 0.5)
+        ax.set_xlim(-1, len(months) * 1.09)
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.set_ylabel('stations', color=MUTED, fontsize=9)
+        style(ax, 'y')
+    axes[-1, 0].set_xticks(ticks, tick_labels)
+    save(fig, path, 'Stations with soil moisture near 5 cm, month by month',
+         f'Usable: at least {USABLE_MONTH_PCT}% of the month\'s days have 20 or more hours flagged G.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('audit_dir', type=Path, help='Folder written by audit_quality.py')
@@ -172,6 +263,13 @@ def main():
     good_by_month(read(args.audit_dir / 'flags_target_by_month.csv'), out / 'good_by_month.png')
     station_days(read(args.audit_dir / 'station_coverage.csv'), out / 'station_days.png')
     missing_by_variable(read(args.audit_dir / 'missing_by_variable.csv'), out / 'missing_by_variable.png')
+    months_file = args.audit_dir / 'station_months.csv'
+    if months_file.exists():
+        month_rows = read(months_file)
+        station_months(month_rows, out / 'station_months.png')
+        stations_by_month(month_rows, out / 'stations_by_month.png')
+    else:
+        print('skipped the two station-by-month figures: no', months_file)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,53 @@
+{
+  "issue": 3,
+  "label": "four_corners",
+  "started_utc": "2026-12-03T21:19:13.335679+00:00",
+  "input_root": "hdfs:///ismn/four_corners",
+  "out": "/s/bach/n/under/lbanks/cs435/ismn-audit/four_corners",
+  "start_date_inclusive_utc": "2016-12-01",
+  "end_date_inclusive_utc": "2026-11-30",
+  "window_days": 3652,
+  "min_coverage": 0.8,
+  "min_hours_per_day": 20,
+  "target": {
+    "variable": "soil_moisture",
+    "depth_m": 0.0508,
+    "tolerance_m": 0.011
+  },
+  "swap_window_days": 30,
+  "input_measurement_rows": 173126571,
+  "series": 2218,
+  "headline": {
+    "target_rows": 18096160,
+    "target_pct_good": 55.222,
+    "target_pct_good_among_unfrozen": 64.917,
+    "target_rows_d03_only_but_unfrozen": 643120,
+    "target_stations": 231,
+    "target_station_days_window": 843612,
+    "target_days_present_ok": 751496,
+    "target_days_good_ok": 362061,
+    "target_good_runs": 36701,
+    "target_good_run_days": 362061,
+    "target_longest_good_run_days": 344,
+    "series_with_overlapping_sensors": 0,
+    "target_sensor_swaps": 306
+  },
+  "rows_written": {
+    "flags_by_network.csv": 44,
+    "flags_target_by_network.csv": 25,
+    "flags_target_by_month.csv": 261,
+    "flag_combos_target.csv": 288,
+    "sensor_segments.csv": 4057,
+    "series_coverage.csv": 2218,
+    "station_coverage.csv": 231,
+    "station_months.csv": 25296,
+    "station_good_runs.csv": 36701,
+    "sensor_swaps.csv": 287,
+    "target_flags_vs_soil_temp.csv": 339,
+    "missing_by_variable.csv": 14
+  },
+  "spark_version": "4.1.1",
+  "master": "spark://ankara.cs.colostate.edu:30116",
+  "git_commit": null,
+  "wall_clock_seconds": 61.579
+}

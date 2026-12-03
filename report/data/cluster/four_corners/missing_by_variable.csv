@@ -1,0 +1,15 @@
+network,variable,stations_in_network,stations_with_variable,pct_stations_without_variable,series,hours_present,pct_hours_missing_span,pct_hours_missing_window,null_values,pct_rows_null,pct_rows_not_good
+SNOTEL,air_temperature,219,219,0.0,219,18047356,1.213,5.978,0,0.0,0.0
+SNOTEL,precipitation,219,0,100.0,0,0,,,0,,
+SNOTEL,snow_depth,219,219,0.0,219,15875871,13.119,17.291,0,0.0,17.484
+SNOTEL,snow_water_equivalent,219,219,0.0,219,16280298,10.905,15.184,0,0.0,14.679
+SNOTEL,soil_moisture,219,219,0.0,701,54984574,3.959,10.509,0,0.0,46.608
+SNOTEL,soil_temperature,219,219,0.0,702,55429796,3.308,9.913,0,0.0,0.25
+SNOTEL,surface_temperature,219,0,100.0,0,0,,,0,,
+USCRN,air_temperature,14,14,0.0,14,1179226,3.899,3.899,0,0.0,0.0
+USCRN,precipitation,14,14,0.0,14,1176892,4.089,4.089,0,0.0,0.0
+USCRN,snow_depth,14,0,100.0,0,0,,,0,,
+USCRN,snow_water_equivalent,14,0,100.0,0,0,,,0,,
+USCRN,soil_moisture,14,14,0.0,58,4301300,14.936,15.388,0,0.0,17.181
+USCRN,soil_temperature,14,14,0.0,58,4669981,8.054,8.136,0,0.0,0.0
+USCRN,surface_temperature,14,14,0.0,14,1181277,3.732,3.732,0,0.0,0.361

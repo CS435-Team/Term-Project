@@ -11,6 +11,8 @@ Tables (one per acceptance criterion of issue #3):
   flag_combos_target.csv          1: exact flag strings, e.g. "D01,D03"
   station_coverage.csv            2: per station, target series: years, % hours, % days passing
   series_coverage.csv             2: the same for every variable and depth
+  station_months.csv              2: per station and calendar month, target: days passing
+  station_good_runs.csv           2: per station, target: unbroken stretches of passing days
   sensor_segments.csv             3: first/last reading of every sensor
   sensor_swaps.csv                3: target sensor changes with the mean before and after
   target_flags_vs_soil_temp.csv   4: target flag strings against in-situ soil temperature
@@ -26,7 +28,7 @@ import json
 import math
 import subprocess
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 from urllib.parse import urlparse
@@ -126,6 +128,47 @@ def series_totals(F, daily, min_hours):
         F.sum('null_values').alias('null_values'),
         F.sum((F.col('hours') >= min_hours).cast('long')).alias('days_present_ok'),
         F.sum((F.col('good_hours') >= min_hours).cast('long')).alias('days_good_ok'))
+
+
+def target_station_days(F, daily, min_hours):
+    """One row per station and day for the target, with the two pass/fail marks.
+    A station with two sensors inside the depth tolerance counts its better one."""
+    near = F.abs(F.col('depth_from') - TARGET_DEPTH_M) < DEPTH_TOLERANCE_M
+    return (daily.where((F.col('variable') == TARGET_VARIABLE) & near)
+                 .groupBy('network', 'station', 'day')
+                 .agg(F.max('hours').alias('hours'), F.max('good_hours').alias('good_hours'))
+                 .withColumn('present_ok', F.col('hours') >= min_hours)
+                 .withColumn('good_ok', F.col('good_hours') >= min_hours))
+
+
+def station_months(F, days):
+    """One row per station and calendar month ('2019-07') that has any reading."""
+    return (days.groupBy('network', 'station', F.date_format('day', 'yyyy-MM').alias('month')).agg(
+                F.count('*').alias('days_with_data'),
+                F.sum(F.col('present_ok').cast('long')).alias('days_present_ok'),
+                F.sum(F.col('good_ok').cast('long')).alias('days_good_ok'),
+                F.sum('hours').alias('hours'), F.sum('good_hours').alias('good_hours'))
+                .orderBy('network', 'station', 'month'))
+
+
+def good_runs(F, Window, days):
+    """Unbroken stretches of passing days. Inside one stretch the day minus its
+    rank among the station's passing days is constant, so that difference names
+    the stretch (the "gaps and islands" method)."""
+    rank = F.row_number().over(Window.partitionBy('network', 'station').orderBy('day'))
+    return (days.where(F.col('good_ok')).withColumn('rank', rank)
+                .withColumn('run', F.expr('date_sub(day, rank)'))
+                .groupBy('network', 'station', 'run').agg(
+                    F.min('day').alias('first_day'), F.max('day').alias('last_day'),
+                    F.count('*').alias('days'))
+                .drop('run').orderBy('network', 'station', 'first_day'))
+
+
+def days_of_month_in_window(month, start_day, end_day_exclusive):
+    """Days of 'YYYY-MM' that fall inside the audit window."""
+    year, mon = int(month[:4]), int(month[5:7])
+    first, after = date(year, mon, 1), date(year + mon // 12, mon % 12 + 1, 1)
+    return (min(after, end_day_exclusive) - max(first, start_day)).days
 
 
 COVERAGE_HEADER = KEY + [
@@ -237,7 +280,7 @@ def missing_by_variable(coverage_rows, window_days):
 
 def main():
     from pyspark import StorageLevel
-    from pyspark.sql import SparkSession, functions as F
+    from pyspark.sql import SparkSession, Window, functions as F
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--input-root', required=True,
                         help='Ingest run folder or URI that contains measurements/')
@@ -321,6 +364,23 @@ def main():
         target_coverage = [r for r in coverage if is_target(r[2], r[3])]
         written['station_coverage.csv'] = write_csv(out / 'station_coverage.csv', COVERAGE_HEADER, target_coverage)
 
+        # When is the target usable, station by station?
+        target_days = target_station_days(F, daily, min_hours)
+        month_rows = []
+        for r in station_months(F, target_days).collect():
+            in_window = days_of_month_in_window(r['month'], start.date(), end.date())
+            month_rows.append([r['network'], r['station'], r['month'], in_window, r['days_with_data'],
+                               r['days_present_ok'], r['days_good_ok'],
+                               pct(r['days_present_ok'], in_window), pct(r['days_good_ok'], in_window),
+                               r['hours'], r['good_hours']])
+        written['station_months.csv'] = write_csv(
+            out / 'station_months.csv',
+            ['network', 'station', 'month', 'days_in_month', 'days_with_data', 'days_present_ok',
+             'days_good_ok', 'pct_days_present_ok', 'pct_days_good_ok', 'hours', 'good_hours'], month_rows)
+        run_header = ['network', 'station', 'first_day', 'last_day', 'days']
+        run_rows = [[r[c] for c in run_header] for r in good_runs(F, Window, target_days).collect()]
+        written['station_good_runs.csv'] = write_csv(out / 'station_good_runs.csv', run_header, run_rows)
+
         swap_header = KEY + ['swap_day', 'old_sensor', 'new_sensor', 'gap_hours', 'days_before',
                              'days_after', 'mean_before', 'mean_after', 'std_before', 'jump']
         swap_rows = ([[r[c] for c in swap_header] for r in swap_jumps(spark, F, daily, swaps).collect()]
@@ -359,6 +419,9 @@ def main():
             target_station_days_window=len(target_coverage) * window_days,
             target_days_present_ok=sum(r[col['days_present_ok']] for r in target_coverage),
             target_days_good_ok=sum(r[col['days_good_ok']] for r in target_coverage),
+            target_good_runs=len(run_rows),
+            target_good_run_days=sum(r[4] for r in run_rows),
+            target_longest_good_run_days=max((r[4] for r in run_rows), default=0),
             series_with_overlapping_sensors=sum(overlaps.values()),
             target_sensor_swaps=len(swaps))
         info = dict(
