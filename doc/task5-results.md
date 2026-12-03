@@ -40,4 +40,34 @@ The temperature checks excluded 903,621 frozen readings and
 - Sensor consolidation remains provisional. This run keeps sensors separate.
 - Missing soil temperature excludes the affected soil readings.
 - Physical bounds and temperature matching require audit review.
-- Final station-day feature output and the full Southwest run remain pending.
+- Final station-day feature output remains pending; the provisional Southwest run is documented below.
+
+## Southwest provisional run
+- Input: ~/cs435-project-ingest/20261202T182604024040Z/measurements
+- Output: ~/cs435-project-daily/20261203T090609479382Z
+- Sensor policy: separate; same provisional rules as Colorado.
+- Spark: local[2], 2 GiB driver memory.
+- Runtime: 1110.645 seconds.
+
+| Stage | Rows |
+| --- | ---: |
+| Scoped hourly readings | 89,081,959 |
+| G flags only | 75,744,121 |
+| Physical range checks | 75,744,121 |
+| Unfrozen with usable soil temperature, or weather readings | 72,810,006 |
+| Daily groups before coverage threshold | 3,530,555 |
+| Daily groups with at least 20 valid hours | 2,821,127 |
+| Retained soil moisture sensor-days | 359,245 |
+
+Temperature checks excluded 2,856,736 frozen readings and
+77,379 soil moisture readings without usable matching temperature.
+
+Saved-output verification passed:
+- Duplicate daily keys: 0.
+- Invalid coverage/dates: 0.
+- Invalid moisture ranges: 0.
+- All daily variables have 20-24 valid hours.
+- Daily soil moisture represents 231 stations: 217 SNOTEL and 14 USCRN.
+
+The Southwest run is complete. Final sensor consolidation and station-day
+feature output remain pending audit decisions.
