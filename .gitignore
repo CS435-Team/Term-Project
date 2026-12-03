@@ -14,3 +14,9 @@ report/*.aux
 report/*.log
 report/*.out
 report/*.synctex.gz
+
+*.tar.gz
+*.zip
+*.pdf
+colorado-parquet/
+southwest-parquet/
