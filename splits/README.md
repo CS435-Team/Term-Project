@@ -30,6 +30,6 @@ Drop rows where time_group == "gap".
 | Test: new places + future| test          | test       |
 
 ## Notes
-- BlackMesa (train) and LynxPass (test) have no ~5 cm soil readings, so
-  usable stations are 39/9/8 before feature and time filtering.
+- BlackMesa and LynxPass (both train) have no ~5 cm soil readings, so
+  usable stations are 161/35/35 before feature and time filtering.
   Assignments are kept as-is so the split stays fixed.

@@ -15,7 +15,8 @@ def add_split_labels(df, target_date_col, stations_path="splits/stations.json"):
         .withColumn("station_group",
             F.when(sid.isin(s["test"]), "test")
              .when(sid.isin(s["val"]), "val")
-             .otherwise("train"))
+	     .when(sid.isin(s["train"]), "train")
+             .otherwise("unassigned"))
         .withColumn("time_group",
             F.when(t >= TEST_START, "test")
              .when(t >= GAP_START, "gap")
@@ -26,3 +27,5 @@ def check_no_leak(df, target_date_col):
     bad = df.filter((F.col("time_group") == "train") &
                     (F.to_date(F.col(target_date_col)) >= GAP_START)).count()
     assert bad == 0, f"{bad} training rows have targets in the gap/test period"
+    unk = df.filter(F.col("station_group") == "unassigned").count()
+    assert unk == 0, f"{unk} rows from stations not in stations.json"

@@ -25,8 +25,17 @@ check_no_leak(out, "target_date")   # should pass
 # break it on purpose: pretend every row is training
 try:
     check_no_leak(out.withColumn("time_group", F.lit("train")), "target_date")
-    print("FAIL: leak check missed a leak")
+    raise SystemExit("FAIL: leak check missed a leak")
 except AssertionError as e:
     print("leak check caught it:", e)
+# unknown station must be caught
+ghost = spark.createDataFrame([("SNOTEL", "NotARealStation", "2025-06-01")],
+                              "network string, station string, target_date string")
+try:
+    check_no_leak(add_split_labels(ghost, "target_date"), "target_date")
+    raise SystemExit("FAIL: unknown station not caught")
+except AssertionError as e:
+    print("unknown station caught:", e)
 
 print("ALL TESTS PASSED")
+
