@@ -1,0 +1,53 @@
+{
+  "issue": 3,
+  "label": "colorado",
+  "started_utc": "2026-12-03T20:55:02.933083+00:00",
+  "input_root": "hdfs:///ismn/colorado-parquet",
+  "out": "/s/bach/n/under/lbanks/cs435/ismn-audit/colorado",
+  "start_date_inclusive_utc": "2016-12-01",
+  "end_date_inclusive_utc": "2026-11-30",
+  "window_days": 3652,
+  "min_coverage": 0.8,
+  "min_hours_per_day": 20,
+  "target": {
+    "variable": "soil_moisture",
+    "depth_m": 0.0508,
+    "tolerance_m": 0.011
+  },
+  "swap_window_days": 30,
+  "input_measurement_rows": 43283500,
+  "series": 610,
+  "headline": {
+    "target_rows": 3813741,
+    "target_pct_good": 48.12,
+    "target_pct_good_among_unfrozen": 60.974,
+    "target_rows_d03_only_but_unfrozen": 118244,
+    "target_stations": 56,
+    "target_station_days_window": 204512,
+    "target_days_present_ok": 157994,
+    "target_days_good_ok": 64425,
+    "target_good_runs": 6740,
+    "target_good_run_days": 64425,
+    "target_longest_good_run_days": 154,
+    "series_with_overlapping_sensors": 0,
+    "target_sensor_swaps": 124
+  },
+  "rows_written": {
+    "flags_by_network.csv": 40,
+    "flags_target_by_network.csv": 24,
+    "flags_target_by_month.csv": 254,
+    "flag_combos_target.csv": 229,
+    "sensor_segments.csv": 1522,
+    "series_coverage.csv": 610,
+    "station_coverage.csv": 56,
+    "station_months.csv": 5464,
+    "station_good_runs.csv": 6740,
+    "sensor_swaps.csv": 115,
+    "target_flags_vs_soil_temp.csv": 271,
+    "missing_by_variable.csv": 14
+  },
+  "spark_version": "4.1.1",
+  "master": "spark://ankara.cs.colostate.edu:30116",
+  "git_commit": null,
+  "wall_clock_seconds": 32.501
+}
