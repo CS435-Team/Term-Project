@@ -1,0 +1,53 @@
+== branch / commit ==
+split-8
+2f4d13b Add shared split labeling by target date, leak check, tests, usage rules
+dbf7246 Run splits on Southwest; add split rules and counts
+2ee0b88 Add leakage-safe station and time splits
+
+== station counts in splits/stations.json ==
+{'train': 163, 'val': 35, 'test': 35}
+
+== BlackMesa / LynxPass group ==
+BlackMesa ['train']
+LynxPass ['train']
+
+== README import ==
+OK
+
+== tests ==
+[Stage 0:>                                                          (0 + 1) / 1]                                                                                [Stage 1:>                                                          (0 + 1) / 1]                                                                                [Stage 2:=============================>                             (1 + 1) / 2]                                                                                [Stage 5:>                                                          (0 + 2) / 2]                                                                                [Stage 8:=============================>                             (1 + 1) / 2]                                                                                [Stage 11:>                                                         (0 + 2) / 2]                                                                                [Stage 14:=============================================>           (8 + 2) / 10][Stage 14:===================================================>     (9 + 1) / 10]                                                                                +-------+---------------+-----------+------+------+-------------+----------+
+|network|station        |target_date|exp_sg|exp_tg|station_group|time_group|
++-------+---------------+-----------+------+------+-------------+----------+
+|SNOTEL |BakerButte     |2025-06-01 |train |train |train        |train     |
+|SNOTEL |PanguitchLakeRS|2025-12-24 |val   |train |val          |train     |
+|SNOTEL |LongFlat       |2025-12-28 |test  |gap   |test         |gap       |
+|SNOTEL |BakerButte     |2026-01-06 |train |test  |train        |test      |
++-------+---------------+-----------+------+------+-------------+----------+
+
+leak check caught it: 2 training rows have targets in the gap/test period
+unknown station caught: 1 rows from stations not in stations.json
+ALL TESTS PASSED
+== 1. committed stations.json matches GitHub ==
+identical to origin/split-8
+
+== 2. LynxPass in each committed version ==
+2ee0b88 {'train': 40, 'val': 9, 'test': 9} LynxPass -> ['test']
+dbf7246 {'train': 163, 'val': 35, 'test': 35} LynxPass -> ['train']
+HEAD {'train': 163, 'val': 35, 'test': 35} LynxPass -> ['train']
+
+== 3. rerun is reproducible (same seed -> same file) ==
+identical after rerun
+
+== 4. BlackMesa / LynxPass have no ~5 cm soil readings ==
++---------+----------+-----+
+|  station|depth_from|count|
++---------+----------+-----+
+|BlackMesa|    0.1016|79434|
+|BlackMesa|    0.2032|87585|
+|BlackMesa|     0.508|87585|
+|BlackMesa|     1.016|67597|
+| LynxPass|    0.1016|80876|
+| LynxPass|    0.2032|82239|
+| LynxPass|     0.508|80296|
++---------+----------+-----+
+
