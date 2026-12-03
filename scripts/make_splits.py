@@ -1,9 +1,10 @@
+import sys
 import json, os, random
 from pyspark.sql import SparkSession, functions as F
 spark = SparkSession.builder.appName("splits").getOrCreate()
 
 SEED = 435
-base = "colorado-parquet"
+base = sys.argv[1] if len(sys.argv) > 1 else "colorado-parquet"
 locs = spark.read.parquet(f"{base}/station_locations")
 meta = spark.read.parquet(f"{base}/station_metadata")
 
