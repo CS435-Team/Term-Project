@@ -1,0 +1,20 @@
+metric,value
+data_dir,/home/luna/CSU/CS-435 Big Data/finalp/ismn-data/north_america
+years,all
+networks,13
+stations,1447
+files,25686
+files_with_no_rows,0
+rows,1462230487
+good_rows,1245735002
+good_share,0.8519
+missing_rows,131476510
+missing_share,0.0825
+bad_lines,0
+duplicate_timestamps,0
+stations_with_sm_target,1365
+stations_with_precipitation,491
+stations_with_air_temperature,1041
+stations_with_soil_temperature,1056
+stations_without_climate_class,0
+stations_without_soil_texture,8

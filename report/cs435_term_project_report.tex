@@ -1,0 +1,211 @@
+% CS435 term project final report. Sketch started 2026-12-01.
+% Format: IEEE conference (same class as our other course projects). The course rubric does not name a format; change here if the team picks another.
+% Section order follows the grading rubric: problem statement, background/observation, methodology,
+% data and development, evaluation and testing, analysis and discussion (+ level of challenge throughout).
+% Body text is placeholder note lists for now; tables hold measured numbers.
+
+\documentclass[10pt,conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+
+\graphicspath{{figures/}}
+\newcommand{\code}[1]{\texttt{#1}}
+% Red placeholder marker. Search for \todo to find everything still to fill in.
+\newcommand{\todo}[1]{{\color{red}[TODO: #1]}}
+
+% Note lists: placeholders for prose that is not written yet. Each one prints a label so nobody reads it as final text.
+\newenvironment{notes}{\par\smallskip\noindent\textit{Notes (placeholder, to be written as prose):}\begin{itemize}}{\end{itemize}}
+
+\begin{document}
+
+\title{Soil Feature Analysis \& Prediction using the International Soil Moisture Network (ISMN)}
+
+% IEEE author block: one \IEEEauthorblockN (name) + \IEEEauthorblockA (affiliation) per author, joined by \and.
+\author{
+\IEEEauthorblockN{Amber Ferrell}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{Colorado State University}\\
+Fort Collins, CO, USA \\
+\todo{email}}
+\and
+\IEEEauthorblockN{Connor Boyce}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{Colorado State University}\\
+Fort Collins, CO, USA \\
+\todo{email}}
+\and
+\IEEEauthorblockN{Lena Gray}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{Colorado State University}\\
+Fort Collins, CO, USA \\
+\todo{email}}
+}
+
+\maketitle
+
+\begin{abstract}
+\todo{4--6 sentences: problem, data scale, method, headline result.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+soil moisture, ISMN, Apache Spark, random forest, distributed preprocessing
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+% Rubric (1) Problem statement: specific problem, target users, substantial, related to Big Data.
+\begin{notes}
+    \item Problem: predict near-surface soil moisture from lagged in situ measurements (soil temp, air temp, precipitation, prior moisture).
+    \item Users: farmers, water managers, conservation groups; how they would use it.
+    \item Why Big Data: \todo{rows and bytes of the scoped dataset}; many small files; needs distributed parse + aggregation.
+    \item Contributions: \todo{list 2--3}.
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Background and Data Exploration}
+% Rubric (2) Background research and/or observation, aligned with goal and methodology.
+\subsection{ISMN}
+\begin{notes}
+    \item What ISMN is, who contributes, quality flags~\cite{ismn,dorigo2021}.
+    \item Networks we use: SNOTEL~\cite{snotel}, USCRN~\cite{uscrn}.
+\end{notes}
+
+\subsection{What the archive contains}
+\begin{notes}
+    \item Full archive downloaded 2026-11-30: 6.4 GB zipped, 49.5 GB extracted, 40,872 files, 91 networks, 3,332 stations.
+    \item Table~\ref{tab:scopes}: size of each geographic scope.
+    \item Table~\ref{tab:variables}: variables per network. Precipitation only in USCRN; snow variables only in SNOTEL.
+    \item \todo{EDA: station coverage, missing data, flag distribution, seasonal moisture pattern (figures).}
+\end{notes}
+
+\begin{table}[htbp]
+\caption{Size of each geographic scope (all networks).}
+\label{tab:scopes}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Scope & Stations & Files & Size (GB) & Networks \\
+\midrule
+Colorado      &    91 &  2,123 &  2.50 &  9 \\
+Lower 48      & 1,410 & 23,505 & 35.69 & 16 \\
+North America & 1,530 & 26,346 & 39.86 & 17 \\
+Whole archive & 3,332 & 37,533 & 49.5  & 91 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Sensor files per variable in the two proposal networks.}
+\label{tab:variables}
+\centering
+\begin{tabular}{lrr}
+\toprule
+Variable & SNOTEL & USCRN \\
+\midrule
+Soil moisture          & 5,569 & 586 \\
+Soil temperature       & 3,979 & 587 \\
+Air temperature        &   509 & 131 \\
+Precipitation          &   --- & 131 \\
+Snow depth             &   509 & --- \\
+Snow water equivalent  &   489 & --- \\
+Surface temperature    &   --- & 117 \\
+\midrule
+Stations               &   509 & 131 \\
+Size (GB)              & 17.29 & 5.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hypothesis}
+% Rubric preamble: pose a testable scientific hypothesis and test it with experiments.
+\begin{notes}
+    \item \todo{State the hypothesis. Candidate: a random forest with lagged features beats a persistence baseline (tomorrow = today) on stations it has never seen, by X\% RMSE.}
+    \item \todo{Secondary: does the result hold across scopes (Colorado vs lower 48 vs North America)?}
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Methodology}
+% Rubric (3) Methodology: justify the approach, describe it clearly, adequate for the Big Data problem.
+\subsection{Pipeline overview}
+\begin{notes}
+    \item Stages: extract archive; build sensor-file manifest (ismn package); upload to HDFS; Spark parse to Parquet; daily aggregation; features; models.
+    \item \todo{Pipeline figure.}
+\end{notes}
+
+\subsection{Scoping}
+\begin{notes}
+    \item Geographic scopes from station latitude/longitude: Colorado, lower 48, North America, hemispheres.
+    \item Networks: SNOTEL + USCRN. Depth: \todo{layers used}, nominal layers to align 0.0508 m and 0.05 m sensors.
+\end{notes}
+
+\subsection{Preprocessing}
+\begin{notes}
+    \item Parse \code{.stm} rows in Spark; join to manifest on file path (broadcast).
+    \item Quality: keep flag \code{G}; \todo{what happens to the frozen-soil flags}; minimum daily coverage.
+    \item Hourly to daily mean/min/max; lag features (1, 3, 7 days).
+\end{notes}
+
+\subsection{Models}
+\begin{notes}
+    \item Baselines: persistence, linear regression.
+    \item Main model: Spark MLlib random forest regressor; tuning of trees and depth on validation stations.
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Data and Development}
+% Rubric (4) Data and development: software development, datasets and their original source, strategy.
+\begin{notes}
+    \item Data source and access: ISMN portal, archive of 2026-11-30; terms of use (no redistribution).
+    \item Software: PySpark version, cluster size, repository layout~\cite{repo}.
+    \item \todo{Development process: sample first, then scale; row-count invariant as the correctness check.}
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Evaluation and Testing}
+% Rubric (5) Evaluation and testing: comprehensive schemes, comparable results, adequate metrics.
+\begin{notes}
+    \item Split by station (whole stations held out), train/validation/test; why not a random split.
+    \item Metrics: MAE, RMSE; by season and by scope.
+    \item \todo{Results table: models x scopes.}
+    \item \todo{Throughput: runtime vs executors and vs data size; raw text vs Parquet read time.}
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Analysis and Discussion}
+% Rubric (6) Analysis and discussion: comprehensive analysis, importance of the final results.
+\begin{notes}
+    \item \todo{Was the hypothesis supported?}
+    \item \todo{Where the model fails: seasons, networks, depth.}
+    \item \todo{Limitations.}
+\end{notes}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+\begin{notes}
+    \item \todo{Findings in 3--4 sentences; future work.}
+\end{notes}
+
+\section*{Team Contributions}
+\begin{notes}
+    \item \todo{Who did what.}
+\end{notes}
+
+% ---------------------------------------------------------------------------
+% Inline bibliography: create_latex.sh runs pdflatex only (no bibtex pass).
+% ISMN ships network citations in ismn_reference.bibtex if we switch to BibTeX later.
+\begin{thebibliography}{00}
+\bibitem{ismn} International Soil Moisture Network, ``Data portal and network information.'' [Online]. Available: \url{https://ismn.earth/en/}
+\bibitem{ismnpkg} TUW-GEO, ``ismn: Readers for data from the International Soil Moisture Network.'' [Online]. Available: \url{https://github.com/TUW-GEO/ismn}
+\bibitem{dorigo2021} W. Dorigo \textit{et al.}, ``The International Soil Moisture Network: serving Earth system science for over a decade,'' \textit{Hydrology and Earth System Sciences}, vol. 25, pp. 5749--5804, 2021.
+\bibitem{snotel} G. Leavesley \textit{et al.}, ``A modeling framework for improved agricultural water supply forecasting,'' \textit{AGU Fall Meeting Abstracts}, C21A-0497, 2008.
+\bibitem{uscrn} J. E. Bell \textit{et al.}, ``U.S. Climate Reference Network soil moisture and temperature observations,'' \textit{Journal of Hydrometeorology}, vol. 14, no. 3, pp. 977--988, 2013.
+\bibitem{repo} \todo{Project repository URL.}
+\end{thebibliography}
+
+\end{document}

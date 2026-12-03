@@ -1,0 +1,16 @@
+# Local-only helper scripts (machine-specific)
+local/
+
+# IDE
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# LaTeX build artifacts (the report PDF itself stays tracked)
+report/*.aux
+report/*.log
+report/*.out
+report/*.synctex.gz
