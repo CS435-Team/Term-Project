@@ -1,4 +1,5 @@
-"""Refit the selected h1 strict delta RF and export unscored test predictions."""
+"""Refit the selected strict delta RF and export unscored test predictions."""
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -11,14 +12,21 @@ from pyspark.ml.feature import Imputer, StringIndexer, VectorAssembler
 from pyspark.ml.regression import RandomForestRegressor
 from pyspark.sql import SparkSession, functions as F
 
-spark = (SparkSession.builder.appName("Finalize h1 strict delta RF")
+parser = argparse.ArgumentParser()
+parser.add_argument("selected_run")
+parser.add_argument("--horizon", type=int, choices=[1, 3, 7], required=True)
+args = parser.parse_args()
+
+spark = (SparkSession.builder.appName("Finalize strict delta RF")
          .config("spark.sql.session.timeZone", "UTC").getOrCreate())
 spark.sparkContext.setLogLevel("WARN")
 try:
-    selected = Path.home() / "cs435-rf/h1-strict-delta-grid-20261204T043747Z"
+    selected = Path(args.selected_run).expanduser().resolve()
     params = json.loads((selected / "params.json").read_text())
     assert params["target"] == "delta"
-    root = (Path.home() / "cs435-data/task6-h1-review/features_h1").as_uri()
+    root = params["features_dir"].rstrip("/")
+    if root.rsplit("/", 1)[-1] != f"features_h{args.horizon}":
+        raise ValueError("Horizon does not match selected feature directory")
     output = selected / "final_train_val"
     output.mkdir(exist_ok=False)
 
@@ -97,7 +105,7 @@ try:
     persistence = test.select(
         *keys, F.col("sm_mean_lag1").alias("pred")
     ).withColumn("model", F.lit("persistence"))
-    predictions = rf.unionByName(persistence).withColumn("horizon", F.lit(1))
+    predictions = rf.unionByName(persistence).withColumn("horizon", F.lit(args.horizon))
     predictions.write.mode("errorifexists").partitionBy("model").parquet(
         (output / "predictions").as_uri()
     )
@@ -113,7 +121,7 @@ try:
     saved.groupBy("cell", "model").count().orderBy("cell", "model").show()
     manifest = dict(
         selected_run=str(selected), features_dir=root,
-        target_mode="delta", lag_policy="strict", horizon=1,
+        target_mode="delta", lag_policy="strict", horizon=args.horizon,
         refit_rows=n_fit, refit_groups=["train/train", "val/train"],
         numTrees=params["best_numTrees"], maxDepth=params["best_maxDepth"],
         seed=SEED, maxBins=max_bins, test_metrics_computed=False,
