@@ -1,0 +1,13 @@
+climate_class,train_rows,train_stations,model,train_r2_of_delta
+BSh,2909,1,pooled,
+BSk,6424,4,pooled,
+BWh,2598,1,pooled,
+BWk,3729,2,pooled,
+Cfa,1197,1,pooled,
+Cfb,1027,1,pooled,
+Csa,4119,3,pooled,
+Csb,14150,10,own,0.04607412196712335
+Dfb,58481,56,own,0.06692794724771389
+Dfc,48935,58,own,0.06657559208183339
+Dsb,11188,10,own,0.07921316328388628
+ET,8343,14,own,0.06223826162185098

@@ -20,3 +20,8 @@ report/*.synctex.gz
 *.pdf
 colorado-parquet/
 southwest-parquet/
+
+# Spark table copies fetched from the cluster: data stays local or on HDFS
+*.parquet
+*.crc
+_SUCCESS

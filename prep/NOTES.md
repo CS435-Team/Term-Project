@@ -3,17 +3,19 @@
 Working notes: what the data is, how we split it, what each function does.
 Numbers are measured unless marked *estimate*. GB = 10^9 bytes.
 
-## 1. Where things stand (2026-12-01)
+## 1. Where things stand (2026-12-03)
 
 | Step | Status |
 |---|---|
-| Download full ISMN archive (`ISMN_archive_20261130.zip`) | done |
-| Extract full archive, verify against zip index | done, then deleted to save space (zip kept) |
-| Split out Colorado and North America | done, verified |
-| Drop four networks (ICN, IOWA, AWDN, FLUXNET-AMERIFLUX) | decided 2026-12-01, in code (`networks.py`); their folders are still inside `north_america/` on disk |
-| Build sensor-file manifest with the `ismn` tool | not yet |
-| Upload to HDFS | not yet |
-| Spark parse to Parquet | not yet (skeleton only) |
+| Download full ISMN archive (`ISMN_archive_20261130.zip`) | done; zip kept, full extraction deleted to save space |
+| Split out Colorado, Four Corners and North America (`prep/subset_region.py`) | done, verified |
+| Hourly Parquet (#4, Connor, `parse_raw_spark.py`) | done; Southwest is on HDFS at `/ismn/four_corners` |
+| Data audit (#3) | done: `doc/task3-audit.md` |
+| Station and time splits (#8) | done: `splits/stations.json`, `scripts/splits.py` |
+| Daily table (#5, Connor, `clean_daily_spark.py`) | done, merged to main; `daily_wide/` is on HDFS at `/ismn/four_corners/daily_wide` |
+| Features (#6, `jobs/build_features.py`) | merged to main. Horizon 1 built 2026-12-03: 322,653 rows, 231 stations. Horizons 3 and 7 not built |
+| Baselines (#9, `jobs/train_linear.py`) | ran 2026-12-03 on horizon 1, `drop` rows, validation only: `doc/task9-results.md`. `fill` rows, horizons 3 and 7 and the test sets not run |
+| Random forest | with the team; no job in `jobs/` |
 
 Local layout, outside git:
 
@@ -21,8 +23,11 @@ Local layout, outside git:
 ../ismn-data/
 ├── ISMN_archive_20261130.zip     whole archive, only copy
 ├── colorado/                     <Network>/<Station>/*.stm + stations.csv
-└── north_america/                same layout; contains Colorado too
+├── four_corners/                 same layout; contains Colorado
+└── north_america/                same layout; contains Four Corners
 ```
+
+- Older versions of these notes (manifest plan, local-mode runs) are in `local/archive/`, not in git.
 
 ## 2. The archive
 
@@ -69,7 +74,7 @@ Method, in one line: **read each station's latitude/longitude from a file header
 
 - ISMN has no country or state field, so position is the only handle.
 - A station is in or out as a whole. All its networks' files, variables, depths and years come along.
-- Nothing is trimmed at this stage. Network, depth and year scoping happen later (section 9).
+- Nothing is trimmed at this stage. Network, depth and year scoping happen in the team ingest and cleaning (section 9).
 - Boxes are inclusive at the edges.
 - Regions are nested: Colorado is inside the lower 48, which is inside North America.
 
@@ -145,9 +150,9 @@ Added to `subset_region.py` on 2026-12-01:
 | `print_excluded(dropped)` | Prints what was left out and why. |
 | `prune_in_place(...)` | `--in-place` mode: trims an existing subset folder to the current rules without copying. Deletes station folders that no longer belong (asks first), removes emptied network folders, rewrites `stations.csv`. |
 
-Launchers (gitignored, machine-specific): `local/subset_colorado.sh`, `local/subset_north_america.sh`.
+Launchers (gitignored, machine-specific): `local/subset_colorado.sh`, `local/subset_four_corners.sh`, `local/subset_north_america.sh`.
 
-Still skeletons (bodies are `TODO`): `prep/build_manifest.py`, `prep/extract_archive.py`, and the four Spark jobs in `jobs/`.
+Unused skeletons from the first plan (bodies are `TODO`): `prep/build_manifest.py`, `prep/extract_archive.py`, `jobs/parse_hourly.py`. The team ingest `parse_raw_spark.py` does that work.
 
 ## 5. The two subsets
 
@@ -159,7 +164,7 @@ Both matched the numbers predicted before the copy.
 | North America | 1,530 | 17 | 26,346 | 39.86 GB | 1.4 billion |
 | Lower 48 (label inside North America) | 1,410 | 16 | 23,505 | 35.69 GB | 1.3 billion |
 
-- Row estimates assume about 28 bytes per row (from the old sample). Replace with Spark counts.
+- Row estimates assume about 28 bytes per row. Measured for Four Corners, SNOTEL + USCRN, 10 years: 173.1 million hourly rows.
 - Lower 48 includes the 10 Canadian RISMA stations (box artifact).
 
 Colorado by network:
@@ -393,44 +398,39 @@ Soil moisture depths (m), lower 48:
 - Several sensors can share a station and depth (sensor replaced or duplicated); the sensor name is part of the key.
 - Air temperature sits at depth -2.0 (2 m above ground).
 - Quality flag field can hold several codes joined by commas (`D01,D02,D03`).
-- Old committed sample (Colorado, 2022-2026, soil moisture only): 2,307,207 rows, 1,121,343 flagged `G` only (49%).
 
-## 9. Scoping still to come
+## 9. Scope in use
 
-| Scope | Where | How |
-|---|---|---|
-| Networks | manifest | keep listed networks |
-| Depth | manifest | nominal layers; soil variables only, so air temperature, precipitation and snow are never dropped |
-| Years | manifest (coarse) + Spark rows | file time range overlap, then row filter on timestamp |
-| Lower 48, hemisphere | manifest label | `region`, `hemisphere` columns |
+Set by the team design (`doc/design.md`) and applied in the ingest (#4) and cleaning (#5), not in a manifest.
 
-Proposed HDFS layout (not final):
+| Scope | Choice |
+|---|---|
+| Region | Colorado, Utah, New Mexico, Arizona |
+| Networks | SNOTEL + USCRN: 233 stations, 231 with 5 cm soil moisture |
+| Dates | 2016-12-01 to 2026-11-30 UTC |
+| Soil depth | 5 cm: 0.05 m ± 0.001, which takes in SNOTEL's 0.0508 m |
+
+HDFS layout in use:
 
 ```
-/user/<you>/ismn/<colorado | north_america>/
-├── raw/<Network>/<Station>/*.stm
-├── manifest/manifest.csv
-├── hourly/variable=…/year=…/      Parquet
-├── daily/
-└── rejects/
+/ismn/four_corners/
+├── measurements/  station_metadata/  station_locations/  run_summary/    hourly ingest (#4)
+├── daily_wide/year=…/                                                    daily table (#5)
+└── features_h1/station_group=…/time_group=…/                             features (#6)
 ```
 
 ## 10. Open decisions
 
-- Decided 2026-12-01: drop ICN, IOWA, AWDN, FLUXNET-AMERIFLUX; keep the other 13 networks (section 6).
-- Whether the core model uses all 13 networks or SNOTEL + USCRN + SCAN, with the rest as extra signal.
-- Year window.
-- Which depth layers.
-- HDFS layout and how much raw to upload.
+- `network` as a feature: the issue asks for a network indicator; the team said network is never a feature.
+- Horizons 3 and 7: features not built yet.
+- `has_snow` is 1 on only 20.0% of SNOTEL rows (section 11). Not explained yet.
+- Sections 5 to 7 describe the 13-network North America scope. It is background, not the scope in use.
 
 ## 11. Features and lags (issue #6, 2026-12-03)
 
-Code: `jobs/build_features.py`, `add_lags` and `add_indicators`. Written, compiles, **not run yet** (no daily table until #5).
+Code: `jobs/build_features.py`, `add_lags` and `add_indicators`. Horizon 1 ran on the cluster 2026-12-03 (21.8 s).
 Experiment grid and notation: `doc/design.md`, "Lag experiments".
-Row counts below are Four Corners, replayed from `report/data/cluster/four_corners/station_good_runs.csv`. They are upper bounds: a good day there is 20+ good hours of 5 cm soil moisture, before the frozen filter.
-- Actual, from Connor's #5 run summary (2026-12-03): 359,351 soil moisture station-days (audit: 362,061, so 0.7% lower). Scale the tables below by about 0.993.
-- `daily_wide/` has 805,107 rows; about 45% carry `sm_mean`. The rest are weather-only days, dropped after the lags are built and counted as `dropped_no_target_rows`.
-- 231 of 233 stations have moisture (217 SNOTEL, 14 USCRN). BlackMesa and LynxPass have none at 5 cm, so the usable split is 161/35/35.
+Run report: `report/data/cluster/features/four_corners/h1/`.
 
 ### Decisions
 
@@ -444,17 +444,17 @@ Row counts below are Four Corners, replayed from `report/data/cluster/four_corne
 | Fill reach | 3 extra days back for both lags (`FILL_REACH`) | decided |
 | `strict_ok` | exact lags 1, 3, 7 all present | decided |
 | Missing rain or snow | fill 0 plus `has_precip` / `has_snow`, per row | decided; per-row rule is my choice |
-| Soil temp and air temp lags | left nullable | open: require or fill, after seeing null rates |
+| Soil temp and air temp lags | left nullable in the table; filled with the training median in the linear job | null rates measured: at most 2.2% (air temp, SNOTEL) |
 | `fill_ok` | filled lags 3 and 7 both present | decided |
 | Soil texture layer | 0 to 0.3 m (`SOIL_LAYER_M`) | my choice: the layer holding the 5 cm target |
 | Climate class version | Köppen-Geiger 2017 (`CLIMATE_SOURCE`) | my choice: newer, finer grid |
 | Land cover year | ESA CCI 2010 (`LANDCOVER_SOURCE`) | my choice: closest to the data window |
 | Station table | read from the ingest folder: `station_locations/` + `station_metadata/` | my choice: no csv with soil texture exists |
-| Frozen days | removed hourly in #5; the daily filter and `--keep-frozen` were removed from `build_features.py` | changed 2026-12-03 |
+| Frozen days | removed hourly in #5; no filter in `build_features.py` | decided |
 | Same-day columns | every daily column except keys and target is dropped before writing | decided (issue criterion) |
-| Split | team split (#8): `station_group` and `time_group` from `scripts/splits.py`, labelled by the predicted day; gap rows dropped; `check_no_leak` run before writing | changed 2026-12-03, replaces the hash split |
-| Daily input | `daily_wide/` from `clean_daily_spark.py --sensor-policy concatenate` (#5, Connor) | received 2026-12-03 as `task5-southwest-20261203T235510532993Z.tar.gz`; not yet on our HDFS |
-| Baselines | `jobs/train_linear.py` (shared rows and metrics in `jobs/model_common.py`): persistence + linear regression on Δ_H, numeric features, training-median fill for soil temp, air temp and static numbers | written, not run |
+| Split | team split (#8): `station_group` and `time_group` from `scripts/splits.py`, labelled by the predicted day; gap rows dropped; `check_no_leak` run before writing | decided |
+| Daily input | `daily_wide/` from `clean_daily_spark.py --sensor-policy concatenate` (#5, Connor) | run `20261203T235510532993Z`; on HDFS at `/ismn/four_corners/daily_wide` |
+| Baselines | `jobs/train_linear.py` (shared rows and metrics in `jobs/model_common.py`): persistence, climate-class climatology, linear regression on Δ_H with squared-error and Huber loss, and one regression per climate class. Numeric features, training-median fill for air temp, `silt_fraction` left out | ran 2026-12-03; results in `doc/task9-results.md` |
 | Horizon | `--horizon` 1, 3 or 7; one features table per horizon | decided |
 | Target | store `sm_mean`; train on `Δ_H = sm_mean − sm_mean_lag1` | proposed |
 
@@ -477,32 +477,60 @@ Row counts below are Four Corners, replayed from `report/data/cluster/four_corne
 
 ### What each rule keeps
 
-Share of 362,061 good days:
+Measured, `H = 1`, Southwest run of 2026-12-03:
 
-| Required | `H = 1` | `H = 3` | `H = 7` |
-|---|---:|---:|---:|
-| target + lag 1 | 89.9% (325,360) | 85.3% (308,731) | 83.2% (301,263) |
-| strict: + exact lags 3 and 7 | 72.5% (262,563) | 70.4% (254,944) | 69.4% (251,186) |
+| Step | Rows | Share |
+|---|---:|---|
+| `daily_wide/` | 805,107 | 233 stations |
+| with soil moisture | 359,351 | 44.6% of daily rows; 231 stations |
+| + lag 1 | 322,899 | 89.9% of soil moisture days |
+| written (246 gap rows dropped) | 322,653 | |
+| `strict_ok`: exact lags 3 and 7 | 260,430 | 80.7% of written; 72.5% of soil moisture days |
+| `fill_ok`: filled lags 3 and 7 | 302,294 | 93.7% of written |
 
-Fill reach, `H = 1`, share of the 325,360 rows with target + lag 1:
+| Network | Written | `strict_ok` | `fill_ok` | `has_precip` | `has_snow` |
+|---|---:|---:|---:|---:|---:|
+| SNOTEL | 292,177 | 234,224 (80.2%) | 272,840 (93.4%) | 0 | 58,581 (20.0%) |
+| USCRN | 30,476 | 26,206 (86.0%) | 29,454 (96.6%) | 29,975 (98.4%) | 0 |
 
-| Reach | Rows with both lags usable | Share |
-|---:|---:|---:|
-| 0 (strict) | 262,563 | 80.7% |
-| 1 | 286,252 | 88.0% |
-| 2 | 298,138 | 91.6% |
-| 3 | 304,874 | 93.7% |
-| 5 | 312,044 | 95.9% |
-| 7 | 315,462 | 97.0% |
-| 14 | 319,400 | 98.2% |
+| Set (stations / time) | Rows | Stations | `strict_ok` | `fill_ok` |
+|---|---:|---:|---:|---:|
+| train / train | 201,598 | 161 | 163,100 | 189,282 |
+| val / train | 41,909 | 35 | 33,233 | 39,260 |
+| test / train | 38,329 | 35 | 30,729 | 35,740 |
+| train / test | 28,666 | 155 | 23,532 | 26,740 |
+| val / test | 5,821 | 34 | 4,645 | 5,368 |
+| test / test | 6,330 | 35 | 5,191 | 5,904 |
 
-- Requiring every day t−1..t−7 would keep 63.3%. Not used.
-- By network, strict at `H = 1`: SNOTEL 71.8%, USCRN 79.6%.
+How old the filled lag is, written rows:
+
+| Age (days) | Lag 3 | Lag 7 |
+|---|---:|---:|
+| 0 (exact) | 289,020 | 279,541 |
+| 1 | 13,630 | 15,591 |
+| 2 | 6,448 | 8,026 |
+| 3 | 3,347 | 4,518 |
+| none in reach | 10,208 | 14,977 |
+
+- The counts match the audit replay made before the run (89.9%, 72.5%, 93.7%).
+
+*Estimates* for the horizons not built yet, replayed from the audit's `station_good_runs.csv` (362,061 good days there, 0.7% above the real 359,351):
+
+| Required | `H = 3` | `H = 7` |
+|---|---:|---:|
+| target + lag 1 | 85.3% | 83.2% |
+| strict: + exact lags 3 and 7 | 70.4% | 69.4% |
+
+Why reach 3 (*estimate*, same replay, `H = 1`, share of rows with target + lag 1):
+
+| Reach | 0 | 1 | 2 | 3 | 5 | 7 | 14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Both lags usable | 80.7% | 88.0% | 91.6% | 93.7% | 95.9% | 97.0% | 98.2% |
+
 - Rows lost sit at the start of runs of good days: after thaw and around flag gaps.
-- Not counted yet: fill rows at `H = 3` and `H = 7`.
 
 ### Watch for
 - Sensor swaps: a lag across a swap carries a step (median 0.043 m³/m³), a fake change.
 - Frozen hours are removed in #5 before the daily mean, so frozen days are gaps in the lags. Intended.
-- Same-day columns (`sm_min`, `sm_max`, `sm_n`, same-day `ts`, `ta`) must not reach the model. Not handled yet.
+- `has_snow` on SNOTEL is 20.0% overall: DJF 2,686 of 5,643 rows, MAM 17,975 of 53,065, JJA 19,474 of 172,375, SON 18,446 of 91,570. Check whether summer snow readings are missing or flagged before reading anything into snow features.
 - pandas check: `shift(k)` agrees only after `asfreq("D")`.

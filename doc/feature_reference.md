@@ -36,7 +36,7 @@ Four Corners (CO, UT, NM, AZ): 219 SNOTEL + 14 USCRN stations, 2016-12-01 to 202
 
 ## 3. Model inputs
 
-Built in `jobs/build_features.py` on 2026-12-03. Written and compiles; **not run yet**. The daily table from #5 arrived 2026-12-03 and still has to be copied to our HDFS.
+Built by `jobs/build_features.py`. Horizon 1 ran on the cluster on 2026-12-03: 322,653 rows, 231 stations. Horizons 3 and 7 are not built yet.
 One features table per horizon `H` = 1, 3 or 7 days ahead. Row `d` is the day predicted; the newest day a feature may use is `d − H`.
 
 | Feature | Unit | SNOTEL | USCRN | Status | Note |
@@ -46,12 +46,12 @@ One features table per horizon `H` = 1, 3 or 7 days ahead. Row `d` is the day pr
 | `sm_mean_lag3`, `sm_mean_lag7` | m³/m³ | yes, with gaps | yes, with gaps | built | exact calendar lag, 2 and 6 days before lag 1; null if that day is missing. Used by the drop model |
 | `sm_mean_lag3_fill`, `sm_mean_lag7_fill` | m³/m³ | yes | yes | built | exact value, else the nearest older one within 3 days. Used by the fill model |
 | `sm_mean_lag3_age`, `sm_mean_lag7_age` | days | yes | yes | built | how much older than intended: 0 = exact, 1 to 3 = borrowed |
-| `ts_mean_lag1`, `_lag3`, `_lag7` | °C | yes, with gaps | yes, with gaps | open | 5 cm soil temperature; built, still nullable: require or fill |
-| `ta_mean_lag1`, `_lag3`, `_lag7` | °C | yes, with gaps | yes, with gaps | open | air temperature; same |
+| `ts_mean_lag1`, `_lag3`, `_lag7` | °C | yes, with gaps | yes, with gaps | built | 5 cm soil temperature; empty on at most 1.4% of rows, filled with the training median when a model is fitted |
+| `ta_mean_lag1`, `_lag3`, `_lag7` | °C | yes, with gaps | yes, with gaps | built | air temperature; empty on at most 2.2% of rows, same fill |
 | `p_sum_1d`, `p_sum_3d`, `p_sum_7d` | mm * | filled with 0 | yes | built | rain total over the 1, 3, 7 days ending at lag 1; needs every day present |
-| `has_precip` | 0 or 1 | always 0 | 1 when the 7-day total is complete | built | 0 means the three rain totals are placeholders |
+| `has_precip` | 0 or 1 | always 0 | 1 when the 7-day total is complete (98.4% of rows) | built | 0 means the three rain totals are placeholders |
 | `sd_mean_lag1`, `sweq_mean_lag1` | mm * | yes, with gaps | filled with 0 | built | snow depth and snow water equivalent, lag 1 only |
-| `has_snow` | 0 or 1 | 1 when both are present | always 0 | built | 0 means the two snow lags are placeholders |
+| `has_snow` | 0 or 1 | 1 when both are present (only 20.0% of rows) | always 0 | built | 0 means the two snow lags are placeholders |
 | `doy_sin`, `doy_cos`, `month` | unitless | yes | yes | built | day of year as a point on a circle |
 | `latitude`, `longitude`, `elevation` | degrees, m | yes | yes | built | fixed per station |
 | `clay_fraction`, `sand_fraction`, `silt_fraction` | % weight | yes | yes | proposed | 0 to 0.3 m layer, the one holding the target |
@@ -69,20 +69,21 @@ Columns in the table that are not model inputs:
 | `strict_ok` | exact lags 1, 3, 7 all present: the drop model's rows |
 | `fill_ok` | filled lags 3 and 7 both present: the fill model's rows |
 
-- Status: built = in the code as described; proposed = in the code, the choice not signed off; open = a choice still to make.
-- Rows written: target and a real lag 1 present. Dropped rows are counted and printed.
+- Status: built = in the table as described; proposed = in the table, the choice not signed off.
+- Rows written: target and a real lag 1 present. Of those, 80.7% are `strict_ok` and 93.7% are `fill_ok`.
 - No same-day leak: every daily column except the keys and the target is dropped before writing.
 - Experiments that use these columns: `doc/design.md`, "Lag experiments". Row counts per rule: `prep/NOTES.md` section 11.
 
 Open items:
 - `network` as a feature: the issue asks for a network indicator; the team said network is never a feature. Needs a team call.
-- Training reads these columns through `jobs/model_common.py`. `jobs/train_linear.py` (persistence + linear baseline) is written; `jobs/train_rf.py` (forest) is not. Soil temp, air temp and static numbers are filled with the training median in the linear job.
-- Splits are the team's (#8), applied by `scripts/splits.py`. No split is decided in the features job.
+- `has_snow` is 1 on only 20.0% of SNOTEL rows. Not explained yet.
+- The forest is with the team. The baselines (#9, `jobs/train_linear.py`) ran on these columns on 2026-12-03: `doc/task9-results.md`.
+
+Where things come from:
+- Daily table: `daily_wide/` from Connor's `clean_daily_spark.py --sensor-policy concatenate` (#5): replacement sensors joined end to end, frozen hours and soil readings without a usable soil temperature removed. 805,107 station-days, 359,351 with soil moisture.
+- Static attributes: `station_locations/` and `station_metadata/` in the ingest folder.
+- Splits: the team's (#8), applied by `scripts/splits.py`.
 - Indicators are per row: a USCRN row with a gap in its rain week gets `has_precip` = 0.
-- Static attributes come from the ingest folder (`station_locations/`, `station_metadata/`), not a csv.
-- Upstream: the daily table is `daily_wide/` from Connor's `clean_daily_spark.py` (#5, branch `connor-daily-cleaning`, not merged). His final runs (2026-12-03, Colorado and Southwest) used `--sensor-policy concatenate`: replacement sensors joined end to end, overlapping hours rejected.
-- Southwest `daily_wide/`: 805,107 station-days, 359,351 with soil moisture, 231 stations with moisture. Weather-only days stay in as rows with a null `sm_mean`.
-- Frozen soil is already removed hour by hour in #5, and soil readings without a usable soil temperature are dropped there. The features job no longer filters on frozen soil itself.
 
 ## 4. Raw hourly table
 
@@ -99,5 +100,6 @@ Open items:
 
 - `report/data/cluster/four_corners/missing_by_variable.csv` and `series_coverage.csv`
 - `doc/task3-audit.md`, `doc/task4-results.md`, `parse_raw_spark.py`
-- `jobs/build_features.py`, `jobs/train_rf.py`
+- `jobs/build_features.py`, `jobs/model_common.py`
+- `report/data/cluster/features/four_corners/h1/` (counts, null rates, fill ages)
 - `doc/design.md` (lag experiments), `prep/NOTES.md` section 11

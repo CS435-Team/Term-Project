@@ -1,0 +1,48 @@
+name,value
+daily_rows,805107
+daily_stations,233
+with target_rows,359351
+with target_stations,231
+with target and lag 1_rows,322899
+with target and lag 1_stations,231
+written_rows,322653
+written_stations,231
+dropped_no_target_rows,445756
+dropped_no_lag1_rows,36452
+dropped_gap_rows,246
+test/test_rows,6330
+test/test_stations,35
+test/test_strict_ok,5191
+test/test_fill_ok,5904
+test/test_has_precip,474
+test/test_has_snow,1459
+test/train_rows,38329
+test/train_stations,35
+test/train_strict_ok,30729
+test/train_fill_ok,35740
+test/train_has_precip,3490
+test/train_has_snow,6193
+train/test_rows,28666
+train/test_stations,155
+train/test_strict_ok,23532
+train/test_fill_ok,26740
+train/test_has_precip,2426
+train/test_has_snow,7307
+train/train_rows,201598
+train/train_stations,161
+train/train_strict_ok,163100
+train/train_fill_ok,189282
+train/train_has_precip,19920
+train/train_has_snow,34711
+val/test_rows,5821
+val/test_stations,34
+val/test_strict_ok,4645
+val/test_fill_ok,5368
+val/test_has_precip,318
+val/test_has_snow,1346
+val/train_rows,41909
+val/train_stations,35
+val/train_strict_ok,33233
+val/train_fill_ok,39260
+val/train_has_precip,3347
+val/train_has_snow,7565

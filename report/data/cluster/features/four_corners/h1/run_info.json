@@ -1,0 +1,20 @@
+{
+  "daily_dir": "hdfs:///ismn/four_corners/daily_wide",
+  "stations": "hdfs:///ismn/four_corners",
+  "out_dir": "hdfs:///ismn/four_corners/features_h1",
+  "horizon": 1,
+  "report_dir": "/s/bach/n/under/lbanks/cs435/ismn-audit/features/four_corners/h1",
+  "fill_reach": {
+    "3": 3,
+    "7": 3
+  },
+  "soil_layer_m": [
+    0.0,
+    0.3
+  ],
+  "climate_source": "koeppen_geiger_2017",
+  "landcover_source": "CCI_landcover_2010",
+  "spark_version": "4.1.1",
+  "master": "spark://ankara.cs.colostate.edu:30116",
+  "seconds": 21.8
+}
