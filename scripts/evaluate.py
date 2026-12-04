@@ -57,6 +57,7 @@ def main():
 
     # 1. Keep only rows that EVERY model predicted, so no model gets easier days.
     keys = ["horizon", "cell", "network", "station", "date"]
+    preds = preds.dropDuplicates(cols)
     if preds.groupBy(*keys, "model").count().filter(
         F.col("count") > 1
     ).limit(1).count():
