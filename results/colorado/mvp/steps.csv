@@ -8,3 +8,4 @@ started_utc,region,step,status,seconds,executor_memory,code_version
 2026-12-04T08:35:46Z,colorado,rnn_export,ok,14,2g,0752b48-dirty lgcsu/full-rerun
 2026-12-04T09:01:26Z,colorado,baseline,ok,96,2g,0752b48-dirty lgcsu/full-rerun
 2026-12-04T09:03:08Z,colorado,random_forest,ok,467,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T10:45:38Z,colorado,evaluate,ok,43,2g,ffc5fbc-dirty lgcsu/add-results-and-cleanup-dir
