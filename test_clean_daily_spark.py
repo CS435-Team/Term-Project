@@ -54,5 +54,91 @@ try:
     result = averaged['wide'].filter("station = 'enough'").first()
     assert abs(result.sm_mean-0.3) < 1e-10 and result.sm_n == 20
     print('PASS: explicit hourly sensor averaging and wide feature columns')
+
+    # Replacement histories must combine BEFORE applying daily coverage.
+    rows.clear()
+    for hour in range(24):
+        for station, limit in [('replacement', 20), ('replacement-short', 19)]:
+            if hour < limit:
+                sensor = 'old' if hour < 8 else 'new'
+                add(station, 'soil_moisture', hour,
+                    0.2 if hour < 8 else 0.4, sensor=sensor)
+                add(station, 'soil_temperature', hour, 5.0)
+        add('replacement-rain', 'precipitation', hour,
+            1.0 if hour < 8 else 2.0,
+            sensor='old' if hour < 8 else 'new', depth=0.0)
+    # Exact duplicates must neither inflate coverage nor rainfall totals.
+    add('replacement', 'soil_moisture', 0, 0.2, sensor='old')
+    add('replacement-rain', 'precipitation', 0, 1.0,
+        sensor='old', depth=0.0)
+    replacement_raw = spark.createDataFrame(rows, schema)
+    separate = clean_tables(replacement_raw)
+    assert separate['daily'].filter(
+        "station = 'replacement' AND variable = 'soil_moisture'"
+    ).count() == 0
+
+    combined = clean_tables(replacement_raw, sensor_policy='concatenate')
+    moisture = combined['daily'].filter(
+        "station = 'replacement' AND variable = 'soil_moisture'"
+    ).collect()
+    assert len(moisture) == 1
+    record = moisture[0]
+    assert record.valid_hours == 20
+    assert abs(record['mean'] - 0.32) < 1e-10
+    assert record['min'] == 0.2 and record['max'] == 0.4
+    assert record.max_sensors_per_hour == 1
+    assert combined['daily'].filter(
+        "station = 'replacement-short'"
+    ).count() == 0
+    wide = combined['wide'].filter("station = 'replacement'").collect()
+    assert len(wide) == 1 and wide[0].sm_n == 20
+    assert abs(wide[0].sm_mean - 0.32) < 1e-10
+    rain = combined['wide'].filter(
+        "station = 'replacement-rain'"
+    ).first()
+    assert rain.p_sum == 40.0 and rain.p_n == 24
+    print('PASS: replacement-day coverage, weighted daily mean, wide rows, precipitation')
+
+    for flag in ['G', 'D03']:
+        rows.clear()
+        add('replacement', 'soil_moisture', 0, 0.2,
+            flag=flag, sensor='overlapping')
+        overlap_raw = replacement_raw.union(spark.createDataFrame(rows, schema))
+        try:
+            clean_tables(overlap_raw, sensor_policy='concatenate')
+        except ValueError as error:
+            assert 'Overlapping sensors' in str(error), str(error)
+        else:
+            raise AssertionError(f'Overlap was not rejected for flag {flag}')
+    print('PASS: overlapping sensors rejected regardless of flag')
+
+    # Confirmed temperature policy: non-G frozen evidence still excludes.
+    rows.clear()
+    for hour in range(24):
+        for station in ['nong-frozen', 'nong-thawed', 'zero-temp', 'implausible']:
+            add(station, 'soil_moisture', hour, 0.2)
+        add('nong-frozen', 'soil_temperature', hour, 5.0)
+        add('nong-frozen', 'soil_temperature', hour, -1.0,
+            flag='D03', sensor='extra')
+        add('nong-thawed', 'soil_temperature', hour, 5.0, flag='D03')
+        add('zero-temp', 'soil_temperature', hour, 0.0)
+        add('implausible', 'soil_temperature', hour, 5.0)
+        add('implausible', 'soil_temperature', hour, -61.0,
+            flag='D03', sensor='extra')
+
+    # Separate mode isolates temperature behavior; concatenate mode already
+    # rejects overlapping sensors before reaching the temperature filter.
+    temperature_tables = clean_tables(spark.createDataFrame(rows, schema))
+    sm_daily = temperature_tables['daily'].filter(
+        "variable = 'soil_moisture'")
+    kept = {r.station: r.valid_hours for r in sm_daily.collect()}
+    assert kept == {'zero-temp': 24, 'implausible': 24}, kept
+    assert temperature_tables['frozen'].filter(
+        "station = 'nong-frozen' AND variable = 'soil_moisture'"
+    ).count() == 24
+    assert temperature_tables['unknown'].filter(
+        "station = 'nong-thawed' AND variable = 'soil_moisture'"
+    ).count() == 24
+    print('PASS: non-G frozen evidence, required G evidence, zero boundary, implausible temperature')
 finally:
     spark.stop()

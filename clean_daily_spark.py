@@ -1,8 +1,10 @@
 """Task #5 development: raw task #4 Parquet -> cleaned hourly and daily tables.
 
-Default output remains per sensor pending issue #3. --sensor-policy mean
-explicitly opts into averaging valid sensors each hour before daily aggregation.
-That policy is provisional until approved; it also writes the wide feature input.
+Default output remains per sensor for reproducibility.
+--sensor-policy concatenate implements the issue #3 replacement-sensor decision
+and writes station-level daily and wide tables. Overlapping sensor hours fail.
+The legacy mean mode is retained for comparison, not the approved policy.
+Temperature and physical-bound policies confirmed by Amber on 2026-12-03.
 """
 import argparse
 import json
@@ -36,11 +38,28 @@ def clean_tables(raw, moisture_max=0.6, temp_min=-60.0, temp_max=60.0,
     """
     from pyspark.sql import functions as F
 
+    if sensor_policy not in ('separate', 'mean', 'concatenate'):
+        raise ValueError(f'Unknown sensor policy: {sensor_policy}')
+
     soil = F.col('variable').isin('soil_moisture', 'soil_temperature')
     target = ((F.abs(F.col('depth_from') - 0.05) <= 0.001)
               & (F.abs(F.col('depth_to') - 0.05) <= 0.001))
     scoped = raw.filter(F.col('variable').isin(*VARIABLES)).filter(~soil | target)
     scoped = scoped.withColumn('hour', F.date_trunc('hour', 'ts_utc'))
+    if sensor_policy == 'concatenate':
+        # Check raw scoped observations so flags cannot hide sensor overlaps.
+        # Normalize target depths for the eventual station-level feature table.
+        candidates = scoped.withColumn('depth_from', F.when(
+            soil, F.lit(0.05)).otherwise(F.col('depth_from'))).withColumn(
+            'depth_to', F.when(soil, F.lit(0.05)).otherwise(F.col('depth_to')))
+        overlaps = candidates.select(*KEYS, 'hour').distinct().groupBy(
+            *KEYS[:-1], 'hour'
+        ).count().filter(F.col('count') > 1)
+        if overlaps.limit(1).count():
+            raise ValueError(
+                'Overlapping sensors at station/variable/depth/hour; '
+                'concatenation requires non-overlapping histories')
+
     # Preserve raw sensor series; refuse non-hourly timestamps rather than count
     # several sub-hourly readings as separate valid hours.
     good_flag = F.coalesce(F.col('ismn_flag') == 'G', F.lit(False))
@@ -78,15 +97,19 @@ def clean_tables(raw, moisture_max=0.6, temp_min=-60.0, temp_max=60.0,
     sensor_hours = unfrozen.groupBy(*sensor_hour_keys).agg(
         F.min('value').alias('value'), F.count('*').alias('source_records')
     )
-    if sensor_policy == 'mean':
+    if sensor_policy in ('mean', 'concatenate'):
         # Normalize equivalent target layers only AFTER matching temperatures.
         hours = sensor_hours.withColumn('depth_from', F.when(
             soil, F.lit(0.05)).otherwise(F.col('depth_from'))).withColumn(
             'depth_to', F.when(soil, F.lit(0.05)).otherwise(F.col('depth_to')))
         hours = hours.groupBy(*KEYS[:-1], 'hour').agg(
-            F.avg('value').alias('value'), F.sum('source_records').alias('source_records'),
+            (F.avg('value') if sensor_policy == 'mean'
+             else F.min('value')).alias('value'),
+            F.sum('source_records').alias('source_records'),
             F.count('*').alias('sensor_count')
-        ).withColumn('sensor', F.lit('hourly_sensor_mean'))
+        ).withColumn('sensor', F.lit(
+            'hourly_sensor_mean' if sensor_policy == 'mean'
+            else 'concatenated_history'))
     else:
         hours = sensor_hours.withColumn('sensor_count', F.lit(1))
     daily_all = hours.withColumn('date', F.to_date('hour')).groupBy(
@@ -102,7 +125,7 @@ def clean_tables(raw, moisture_max=0.6, temp_min=-60.0, temp_max=60.0,
     # A precipitation mean is not a daily rainfall total; expose only the sum.
     daily = daily.withColumn('mean', F.when(F.col('variable') != 'precipitation', F.col('mean')))
     wide = None
-    if sensor_policy == 'mean':
+    if sensor_policy in ('mean', 'concatenate'):
         expressions = []
         for variable, code in VARIABLES.items():
             for stat in (['total'] if code == 'p' else ['mean', 'min', 'max']):
@@ -122,7 +145,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', required=True, help='Task #4 measurements/ directory')
     parser.add_argument('--output', help='NEW output directory; timestamped by default')
-    parser.add_argument('--sensor-policy', choices=['separate', 'mean'], default='separate')
+    parser.add_argument('--sensor-policy', choices=['separate', 'mean', 'concatenate'], default='separate')
     parser.add_argument('--moisture-max', type=float, default=0.6)
     parser.add_argument('--temperature-min', type=float, default=-60.0)
     parser.add_argument('--temperature-max', type=float, default=60.0)
@@ -176,11 +199,15 @@ def main():
         if not funnel[0]['total']:
             raise ValueError('No scoped input records')
         tables['hours'].write.mode('errorifexists').partitionBy('network', 'variable').parquet(output+'/clean_hourly')
-        tables['daily'].write.mode('errorifexists').partitionBy('year').parquet(output+'/daily_by_sensor')
+        daily_folder = ('daily_by_sensor' if args.sensor_policy == 'separate'
+                        else 'daily_by_station')
+        tables['daily'].write.mode('errorifexists').partitionBy('year').parquet(
+            output+'/'+daily_folder)
         if tables['wide'] is not None:
             tables['wide'].write.mode('errorifexists').partitionBy('year').parquet(output+'/daily_wide')
         summary = dict(input=source, output=output, settings=vars(args), funnel=funnel,
-                       provisional=True, timezone='UTC', nominal_soil_layer_m=0.05,
+                       provisional=(args.sensor_policy != 'concatenate'), timezone='UTC',
+                       policy_confirmation='Audit PR #27; Amber Teams confirmation 2026-12-03', nominal_soil_layer_m=0.05,
                        soil_depth_tolerance_m=0.001,
                        temperature_policy='Same exact depth/hour: any plausible frozen probe excludes; at least one G probe required to establish thawed',
                        missing_temperature='Exclude soil readings; retain weather predictors',
