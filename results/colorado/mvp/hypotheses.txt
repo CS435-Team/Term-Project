@@ -1,0 +1,10 @@
+RQ1: does huber beat persistence (lower MAE)? Supported if the skill interval is above 0.
+  1-day, T1_future: skill 0.132 [0.110, 0.153] -> SUPPORTED
+  1-day, T2_new_stations: skill 0.142 [0.035, 0.220] -> SUPPORTED
+  1-day, T3_both: skill 0.014 [-0.389, 0.155] -> NOT SUPPORTED (no clear difference)
+  3-day, T1_future: skill 0.095 [0.073, 0.113] -> SUPPORTED
+  3-day, T2_new_stations: skill 0.106 [0.004, 0.183] -> SUPPORTED
+  3-day, T3_both: skill -0.031 [-0.537, 0.124] -> NOT SUPPORTED (no clear difference)
+  7-day, T1_future: skill 0.069 [0.053, 0.084] -> SUPPORTED
+  7-day, T2_new_stations: skill 0.084 [-0.004, 0.147] -> NOT SUPPORTED (no clear difference)
+  7-day, T3_both: skill -0.047 [-0.474, 0.104] -> NOT SUPPORTED (no clear difference)

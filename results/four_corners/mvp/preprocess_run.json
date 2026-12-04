@@ -1,0 +1,60 @@
+{
+  "ingest": "hdfs:///ismn/four_corners",
+  "data": "hdfs:///ismn/mvp/four_corners",
+  "results": "results/four_corners/mvp",
+  "horizons": [
+    1,
+    3,
+    7
+  ],
+  "start_date": "2016-12-01",
+  "end_date": "2026-11-30",
+  "spark_version": "4.1.1",
+  "master": "spark://MASTER",
+  "shuffle_partitions": "24",
+  "code_version": "0752b48-dirty lgcsu/full-rerun",
+  "steps": [
+    {
+      "step": "check hourly input",
+      "seconds": 38.2,
+      "station_hours": 89081959,
+      "hours_with_two_sensors": 0,
+      "hours_off_the_hour": 0
+    },
+    {
+      "step": "build daily table",
+      "seconds": 41.5,
+      "rows": 805107,
+      "days_with_conflicts": 0,
+      "days_with_extra_layers": 0
+    },
+    {
+      "step": "write daily table",
+      "seconds": 0.9
+    },
+    {
+      "step": "features h1",
+      "seconds": 3.0,
+      "rows": 322653,
+      "train": 230264,
+      "test": 44659,
+      "val": 47730
+    },
+    {
+      "step": "features h3",
+      "seconds": 1.7,
+      "rows": 306145,
+      "train": 218656,
+      "test": 42338,
+      "val": 45151
+    },
+    {
+      "step": "features h7",
+      "seconds": 1.6,
+      "rows": 298762,
+      "train": 213525,
+      "test": 41212,
+      "val": 44025
+    }
+  ]
+}
