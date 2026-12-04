@@ -1,0 +1,18 @@
+{
+  "selected_run": "/s/bach/d/under/C837736145/cs435-rf/h1-strict-delta-grid-20261204T043747Z",
+  "features_dir": "file:///s/bach/d/under/C837736145/cs435-data/task6-h1-review/features_h1",
+  "target_mode": "delta",
+  "lag_policy": "strict",
+  "horizon": 1,
+  "refit_rows": 196333,
+  "refit_groups": [
+    "train/train",
+    "val/train"
+  ],
+  "numTrees": 50,
+  "maxDepth": 5,
+  "seed": 435,
+  "maxBins": 32,
+  "test_metrics_computed": false,
+  "note": "T1 retains original train stations; future val-station rows are omitted."
+}
