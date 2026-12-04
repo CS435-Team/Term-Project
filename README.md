@@ -10,6 +10,7 @@ Authors: Amber Ferrell, Connor Boyce, Lena Gray
 
 ## Table of Contents
 
+- [Running daily cleaning (task #5)](#running-daily-cleaning-task-5)
 - [Introduction: Problem Formulation](#introduction-problem-formulation)
 - [Proposed Approach](#proposed-approach)
   - [Data Preprocessing](#data-preprocessing)
@@ -22,6 +23,47 @@ Authors: Amber Ferrell, Connor Boyce, Lena Gray
 - [Dataset](#dataset)
 - [Project Timeline](#project-timeline-weekly-plan)
 - [Bibliography](#bibliography)
+
+## Running daily cleaning (task #5)
+
+Run from the repository root with Spark available. This Helena example uses
+the verified Southwest ingestion output; replace the input path for other runs.
+
+```bash
+source ~/venvs/cs435-project/bin/activate
+PYSPARK_PYTHON="$(command -v python)" spark-submit \
+  --master 'local[2]' --driver-memory 2g clean_daily_spark.py \
+  --input "$HOME/cs435-project-ingest/20261202T182604024040Z/measurements" \
+  --sensor-policy concatenate
+```
+
+**Use `--sensor-policy concatenate` for the station-day feature pipeline.**
+The default remains `separate` for reproducing earlier sensor-day runs.
+Concatenation joins replacement sensor histories before daily coverage checks;
+overlapping sensor hours cause an error rather than being averaged.
+
+Each run creates a new timestamped directory under `~/cs435-project-daily/`
+and prints its location in `SUMMARY`. Outputs include:
+- `daily_wide/`: one row per network + station + date, for feature engineering.
+- `daily_by_station/`: daily per-variable statistics and valid-hour counts.
+- `clean_hourly/`: cleaned hourly values.
+- `run_summary/`: settings, funnel counts and runtime.
+
+Days use UTC and require at least 20 valid hours per variable. Missing variables
+remain null; some wide rows contain weather without soil moisture.
+Precipitation is a daily sum. No filling, lags or split assignments occur here.
+
+Verify a saved run by replacing the example output path below with the path
+printed by your run:
+
+```bash
+PYSPARK_PYTHON="$(command -v python)" spark-submit \
+  --master 'local[2]' --driver-memory 2g scripts/verify_daily_station.py \
+  "$HOME/cs435-project-daily/20261203T235510532993Z"
+```
+
+See [task #5 results](doc/task5-results.md) for confirmed cleaning rules,
+Colorado and Southwest inputs, output paths, funnels and verification results.
 
 ## Introduction: Problem Formulation
 
