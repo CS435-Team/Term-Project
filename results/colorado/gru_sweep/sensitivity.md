@@ -1,6 +1,7 @@
 # GRU settings sweep, Colorado (validation only)
 
-Mean validation MAE over the seeds ± their spread, and the change against the baseline.
+Mean validation MAE over the seeds ± their spread, and the change against the default.
+Default settings: Huber loss, station attributes, no dropout, 64 hidden units, 30-day window, no weight decay.
 **Bold** = a clear change (gap larger than twice the seed spread).
 
 | Setting | What it changes | 1 day | 3 days | 7 days |
@@ -16,7 +17,7 @@ Mean validation MAE over the seeds ± their spread, and the change against the b
 | `seq60` | 60-day window | 0.00630 ± 0.00035 (-1.8%) | 0.01771 ± 0.00021 (-0.1%) | 0.03295 ± 0.00035 (-0.8%) |
 | `decay1e-3` | weight decay 0.001 | 0.00639 ± 0.00032 (-0.3%) | 0.01775 ± 0.00012 (+0.1%) | 0.03316 ± 0.00022 (-0.1%) |
 | `decay1e-2` | weight decay 0.01 | 0.00641 ± 0.00021 (-0.1%) | 0.01793 ± 0.00026 (+1.1%) | 0.03315 ± 0.00030 (-0.1%) |
-| `baseline` | defaults (Huber loss, attributes, 64 units, 30 days) | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
+| `baseline` | default settings | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
 
 Skill vs persistence (mean over seeds) and the epoch early stopping kept:
 

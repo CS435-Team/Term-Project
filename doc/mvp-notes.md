@@ -1,6 +1,6 @@
-# mvp pipeline: timings and grid search
+# Streamlined pipeline: timings, checks and grid search
 
-Spark runs of `pipeline/mvp.sh` on both regions, 2016-12-01 to 2026-11-30. Model scores are in `doc/gru-notes.md` ("Final comparison on shared rows").
+Spark runs of the streamlined pipeline (`pipeline/mvp.sh`; its folders are named `mvp`) on both regions, 2016-12-01 to 2026-11-30. Model scores are in `doc/gru-notes.md` ("Final comparison on shared rows").
 
 ## Timings
 
@@ -23,29 +23,31 @@ Spark runs of `pipeline/mvp.sh` on both regions, 2016-12-01 to 2026-11-30. Model
 - GRU, for scale: about 0.1 s per epoch on one GPU for Colorado, 20 to 30 epochs.
 - Single runs on a shared cluster. Read differences under about 20% as noise.
 
-## Check against the team pipeline
+## Check against the initial pipeline
 
-The team's code (`pipeline/run.sh`: `clean_daily_spark.py`, `jobs/build_features.py`, `scripts/baselines.py`, `jobs/train_rf.py`) was run on the same cluster, same raw data, dates and split, the same day. Four Corners used the same hourly table in both; Colorado's was ingested again for the new run. Its outputs are the reference and are not kept in the repo; the numbers below are from them.
+Initial pipeline = the project's first scripts (`clean_daily_spark.py`, `jobs/build_features.py`, `scripts/baselines.py`, `jobs/train_rf.py`), run stage by stage with `pipeline/run.sh`. Streamlined = `pipeline/mvp.sh`.
 
-Does the new pipeline give the same answers?
+The initial pipeline was run on the same cluster, same raw data, dates and split, the same day. Four Corners used the same hourly table in both; Colorado's was ingested again for the streamlined run. Its outputs are the reference and are not kept in the repo; the numbers below are from them.
+
+Does the streamlined pipeline give the same answers?
 
 | What | Compared | Result |
 | --- | --- | --- |
 | Scored rows | validation counts, both regions; test-group counts, Colorado | identical (Colorado 1 day: 7,677 / 4,792 / 7,140 / 1,453), except one row at 3 days (4,610 vs 4,609) |
 | Persistence, climatology, linear, Huber | validation MAE, RMSE, R²: 24 model-horizon cells | identical to every printed digit |
 | Linear and Huber grids | 54 settings (27 per region) | every validation MAE identical; same setting chosen in all 12 searches |
-| Daily table | row counts | Four Corners identical (805,107); Colorado 188,209 vs the team's 188,261, 52 rows (0.03%) |
+| Daily table | row counts | Four Corners identical (805,107); Colorado 188,209 vs the initial pipeline's 188,261, 52 rows (0.03%) |
 | Forest grid | 54 settings, same validation rows | not identical: median 1.1% apart on Colorado, 0.5% on Four Corners |
 
 - Preprocessing and the baselines are a faithful rewrite: same rows in, same numbers out.
 - Colorado's 52 daily rows and the one 3-day row are unexplained. The separate ingest is the likely source; Four Corners, on a shared hourly table, matches exactly. No baseline score moves.
-- The forest is not expected to match, for two reasons. It is a different model by design: the team's is trained on days with exact moisture lags only, the new default on the same days as the baselines (filled lags). And Spark forests are not repeatable run to run: the same setting gave 0.00635 and 0.00642 in two runs of the new code.
-- Forest, what does agree: depth 5 wins all 6 searches in the new code and 5 of 6 in the team's, and the worst gap at depth 5 is 2.3%.
+- The forest is not expected to match, for two reasons. It is a different model by design: the initial pipeline's is trained on days with exact moisture lags only, the streamlined default on the same days as the baselines (filled lags). And Spark forests are not repeatable run to run: the same setting gave 0.00635 and 0.00642 in two runs of the streamlined code.
+- Forest, what does agree: depth 5 wins all 6 searches in the streamlined pipeline and 5 of 6 in the initial one, and the worst gap at depth 5 is 2.3%.
 - Forest test scores are on different rows (exact-lag days vs all baseline days), so they are close, not equal: MAE within about 3%, skill within 2 points in every group.
 
 Runtimes, seconds:
 
-| Stage | Colorado: team | Colorado: new | Four Corners: team | Four Corners: new |
+| Stage | Colorado: initial | Colorado: streamlined | Four Corners: initial | Four Corners: streamlined |
 | --- | ---: | ---: | ---: | ---: |
 | hourly table to features | 150 | 34 | not timed | 91 |
 | baselines, 3 horizons | 132 | 96 | 144 | 108 |
@@ -55,11 +57,11 @@ Runtimes, seconds:
 
 ![timing](../figures/mvp/timing_by_stage.png)
 
-- Features: 4.4× faster on Colorado. One Spark job for cleaning and all three horizons, where the team code runs four.
+- Features: 4.4× faster on Colorado. One Spark job for cleaning and all three horizons, where the initial pipeline runs four.
 - Baselines: 25 to 27% faster. Forest: 10 to 24% faster.
-- The forest gain is start-up, not fitting. Time inside the 27 grid fits is the same in both codes (Colorado 383 s vs 388 s, Four Corners 891 s vs 944 s); the team launcher starts nine Spark applications for the forest, the new one starts one.
+- The forest gain is start-up, not fitting. Time inside the 27 grid fits is the same in both codes (Colorado 383 s vs 388 s, Four Corners 891 s vs 944 s); the initial launcher starts nine Spark applications for the forest, the streamlined one starts one.
 - So the saving is roughly fixed per region (about 120 to 150 s on the forest) and shrinks as a share when the data grows: 24% on Colorado, 10% on Four Corners.
-- Evaluate is slower in the new runs because it scores more: 9 prediction sets including the GRU, against the team run's 6.
+- Evaluate is slower in the streamlined runs because it scores more: 9 prediction sets including the GRU, against the initial run's 6.
 - Single runs on a shared cluster. Gaps under about 20% could be noise; the features gap is not.
 
 ## Grid search: linear and Huber
@@ -118,4 +120,4 @@ Validation MAE on rows with exact lags. **Bold** = chosen. Seconds = that settin
 ## Reproduce
 
 - `pipeline/mvp.sh REGION all`, then `MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate` (see `pipeline/README.md`).
-- `python pipeline/jobs/figures.py results figures/mvp` writes `timings.csv` and the forest grid figures. No Spark.
+- `python pipeline/jobs/figures.py results figures/mvp` writes `timings.csv` and the forest grid figures; with `--initial-timings REGION=runs.csv` it also draws `timing_by_stage`. No Spark.

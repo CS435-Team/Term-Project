@@ -1,6 +1,6 @@
 """Figures for the mvp pipeline's Spark results (laptop, no Spark).
 
-    python pipeline/jobs/figures.py RESULTS FIGURES [--team-timings REGION=runs.csv ...]
+    python pipeline/jobs/figures.py RESULTS FIGURES [--initial-timings REGION=runs.csv ...]
 
 RESULTS is the results/ folder (reads RESULTS/<region>/mvp/). Needs pandas and matplotlib.
 Writes, for every region that has mvp results:
@@ -8,8 +8,9 @@ Writes, for every region that has mvp results:
                                                   table the GRU report can read with --compare
     RESULTS/<region>/mvp/timings.csv              seconds per step, the latest finished run of each
     FIGURES/<region>_forest_grid                  validation MAE and seconds per forest setting
-and, when --team-timings is given (the team launcher's runs.csv; repeat a region to add files):
-    FIGURES/timing_by_stage                       seconds per stage, team code against mvp
+and, when --initial-timings is given (runs.csv from pipeline/run.sh, the initial pipeline;
+repeat a region to add files):
+    FIGURES/timing_by_stage                       seconds per stage, initial against streamlined (mvp)
     FIGURES/timing_by_stage.csv                   the numbers in it
 
 Timings are single runs made at different times on a shared cluster: read them as rough.
@@ -24,7 +25,7 @@ import pandas as pd
 from matplotlib.patches import Patch
 
 INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"          # same as the team's figure scripts
-TEAM, MVP = "#b9bec6", "#44546a"                           # the reference recedes; neither is a model colour
+INITIAL, STREAMLINED = "#b9bec6", "#44546a"                # the reference recedes; neither is a model colour
 STAGES = ["hourly table to features", "baselines", "random forest"]
 TEAM_STAGE = {"clean": STAGES[0], "features": STAGES[0], "baselines": STAGES[1],
               "rf_grid": STAGES[2], "rf_val": STAGES[2], "rf_final": STAGES[2]}
@@ -103,13 +104,13 @@ def draw_forest_grid(folder, region, path):
 
 
 def draw_timing(timings, path):
-    """timings: {region: {"team": Series, "mvp": Series}} of seconds per stage."""
+    """timings: {region: {"initial": Series, "streamlined": Series}} of seconds per stage."""
     regions = list(timings)
     figure, axes = plt.subplots(1, len(regions), figsize=(5.2 * len(regions), 3.4), sharey=True)
     axes = [axes] if len(regions) == 1 else list(axes)
     rows = []
     for ax, region in zip(axes, regions):
-        for offset, (who, colour) in ((0.2, ("team", TEAM)), (-0.2, ("mvp", MVP))):
+        for offset, (who, colour) in ((0.2, ("initial", INITIAL)), (-0.2, ("streamlined", STREAMLINED))):
             for i, stage in enumerate(STAGES):
                 y = len(STAGES) - 1 - i + offset
                 seconds = timings[region][who].get(stage)
@@ -125,13 +126,14 @@ def draw_timing(timings, path):
         ax.margins(x=0.18)
         tidy(ax)
         ax.grid(axis="y", visible=False)
-    figure.legend(handles=[Patch(color=TEAM, label="team code"), Patch(color=MVP, label="mvp")],
+    figure.legend(handles=[Patch(color=INITIAL, label="initial pipeline"),
+                           Patch(color=STREAMLINED, label="streamlined pipeline")],
                   loc="upper right", ncols=2, frameon=False, fontsize=9, labelcolor=INK)
     figure.suptitle("Wall-clock seconds per stage, horizons 1, 3 and 7 together", x=0.02, ha="left",
                     fontsize=12, color=INK, fontweight="bold")
     figure.text(0.02, -0.06, "Single runs at different times on a shared 5-worker cluster. Ingest is the same "
-                "parser for both and is left out.\nTeam code starts one Spark job per stage and horizon; "
-                "mvp starts one per stage.", fontsize=8.5, color=MUTED, ha="left")
+                "parser for both and is left out.\nThe initial pipeline starts one Spark job per stage and horizon; "
+                "the streamlined one starts one per stage.", fontsize=8.5, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
     pd.DataFrame(rows).to_csv(path.with_suffix(".csv"), index=False)
@@ -141,14 +143,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("results")
     parser.add_argument("figures")
-    parser.add_argument("--team-timings", nargs="*", default=[], metavar="REGION=runs.csv")
+    parser.add_argument("--initial-timings", nargs="*", default=[], metavar="REGION=runs.csv")
     args = parser.parse_args()
     results, figures = Path(args.results), Path(args.figures)
 
-    team_files = {}
-    for item in args.team_timings:
+    initial_files = {}
+    for item in args.initial_timings:
         region, path = item.split("=", 1)
-        team_files.setdefault(region, []).append(path)
+        initial_files.setdefault(region, []).append(path)
 
     timings = {}
     for folder in sorted(results.glob("*/mvp")):
@@ -156,10 +158,10 @@ def main():
         write_models_table(folder)
         write_timings(folder)
         draw_forest_grid(folder, region.replace("_", " ").title(), figures / f"{region}_forest_grid")
-        if region in team_files:
-            team = pd.concat([pd.read_csv(path) for path in team_files[region]], ignore_index=True)
-            timings[region] = dict(team=seconds_per_stage(team, "stage", TEAM_STAGE),
-                                   mvp=seconds_per_stage(pd.read_csv(folder / "steps.csv"), "step", MVP_STAGE))
+        if region in initial_files:
+            initial = pd.concat([pd.read_csv(path) for path in initial_files[region]], ignore_index=True)
+            timings[region] = dict(initial=seconds_per_stage(initial, "stage", TEAM_STAGE),
+                                   streamlined=seconds_per_stage(pd.read_csv(folder / "steps.csv"), "step", MVP_STAGE))
     if timings:
         draw_timing(timings, figures / "timing_by_stage")
         print(pd.read_csv(figures / "timing_by_stage.csv").pivot_table(

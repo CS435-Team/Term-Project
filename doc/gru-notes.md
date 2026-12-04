@@ -83,7 +83,7 @@ Skill vs persistence, 95% interval:
 
 ## Sensitivity analysis (Colorado sweep)
 
-12 settings × 3 seeds × 3 horizons, validation stations only, no refit, no test predictions. Mean validation MAE ± seed spread, change vs baseline. **Bold** = gap larger than twice the seed spread.
+12 settings × 3 seeds × 3 horizons, validation stations only, no refit, no test predictions. Mean validation MAE ± seed spread, change vs the default. **Bold** = gap larger than twice the seed spread. Default: Huber loss, station attributes, no dropout, 64 hidden units, 30-day window, no weight decay.
 
 | Setting | What it changes | 1 day | 3 days | 7 days |
 | --- | --- | --- | --- | --- |
@@ -98,7 +98,7 @@ Skill vs persistence, 95% interval:
 | `seq60` | 60-day window | 0.00630 ± 0.00035 (-1.8%) | 0.01771 ± 0.00021 (-0.1%) | 0.03295 ± 0.00035 (-0.8%) |
 | `decay1e-3` | weight decay 0.001 | 0.00639 ± 0.00032 (-0.3%) | 0.01775 ± 0.00012 (+0.1%) | 0.03316 ± 0.00022 (-0.1%) |
 | `decay1e-2` | weight decay 0.01 | 0.00641 ± 0.00021 (-0.1%) | 0.01793 ± 0.00026 (+1.1%) | 0.03315 ± 0.00030 (-0.1%) |
-| `baseline` | defaults (Huber loss, attributes, 64 units, 30 days) | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
+| `baseline` | default settings | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
 
 ![sensitivity](../figures/gru/colorado_sweep/sensitivity_settings.png)
 ![curves](../figures/gru/colorado_sweep/sensitivity_curves.png)

@@ -1,7 +1,7 @@
 setting,seed,horizon,changes,val_mae,persistence_mae,skill,best_epoch
-baseline,435,1,"defaults (Huber loss, attributes, 64 units, 30 days)",0.00612,0.00799,0.23399,16
-baseline,436,1,"defaults (Huber loss, attributes, 64 units, 30 days)",0.00651,0.00799,0.18495,2
-baseline,437,1,"defaults (Huber loss, attributes, 64 units, 30 days)",0.00661,0.00799,0.17275,13
+baseline,435,1,default settings,0.00612,0.00799,0.23399,16
+baseline,436,1,default settings,0.00651,0.00799,0.18495,2
+baseline,437,1,default settings,0.00661,0.00799,0.17275,13
 decay1e-2,435,1,weight decay 0.01,0.00616,0.00799,0.22816,16
 decay1e-2,436,1,weight decay 0.01,0.00651,0.00799,0.18473,2
 decay1e-2,437,1,weight decay 0.01,0.00655,0.00799,0.18029,13
@@ -35,9 +35,9 @@ no_static,437,1,no station attributes,0.00565,0.00799,0.29200,19
 seq60,435,1,60-day window,0.00613,0.00799,0.23220,11
 seq60,436,1,60-day window,0.00606,0.00799,0.24130,21
 seq60,437,1,60-day window,0.00670,0.00799,0.16044,3
-baseline,435,3,"defaults (Huber loss, attributes, 64 units, 30 days)",0.01778,0.02066,0.13933,2
-baseline,436,3,"defaults (Huber loss, attributes, 64 units, 30 days)",0.01762,0.02066,0.14707,12
-baseline,437,3,"defaults (Huber loss, attributes, 64 units, 30 days)",0.01781,0.02066,0.13829,8
+baseline,435,3,default settings,0.01778,0.02066,0.13933,2
+baseline,436,3,default settings,0.01762,0.02066,0.14707,12
+baseline,437,3,default settings,0.01781,0.02066,0.13829,8
 decay1e-2,435,3,weight decay 0.01,0.01778,0.02066,0.13944,2
 decay1e-2,436,3,weight decay 0.01,0.01823,0.02066,0.11781,1
 decay1e-2,437,3,weight decay 0.01,0.01777,0.02066,0.13981,8
@@ -71,9 +71,9 @@ no_static,437,3,no station attributes,0.01694,0.02066,0.17992,16
 seq60,435,3,60-day window,0.01778,0.02066,0.13964,2
 seq60,436,3,60-day window,0.01748,0.02066,0.15406,12
 seq60,437,3,60-day window,0.01789,0.02066,0.13437,8
-baseline,435,7,"defaults (Huber loss, attributes, 64 units, 30 days)",0.03288,0.03612,0.08963,7
-baseline,436,7,"defaults (Huber loss, attributes, 64 units, 30 days)",0.03315,0.03612,0.08232,6
-baseline,437,7,"defaults (Huber loss, attributes, 64 units, 30 days)",0.03356,0.03612,0.07085,5
+baseline,435,7,default settings,0.03288,0.03612,0.08963,7
+baseline,436,7,default settings,0.03315,0.03612,0.08232,6
+baseline,437,7,default settings,0.03356,0.03612,0.07085,5
 decay1e-2,435,7,weight decay 0.01,0.03287,0.03612,0.08995,7
 decay1e-2,436,7,weight decay 0.01,0.03311,0.03612,0.08336,6
 decay1e-2,437,7,weight decay 0.01,0.03347,0.03612,0.07344,5
