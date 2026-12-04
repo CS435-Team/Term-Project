@@ -1,0 +1,52 @@
+{
+  "seed": 435,
+  "lag_policy": "strict",
+  "target": "direct sm_mean",
+  "train_rows": 163100,
+  "validation_rows": 33233,
+  "features_dir": "file:///s/bach/d/under/C837736145/cs435-data/task6-h1-review/features_h1",
+  "numeric_features": [
+    "sm_mean_lag1",
+    "sm_mean_lag3",
+    "sm_mean_lag7",
+    "ts_mean_lag1",
+    "ts_mean_lag3",
+    "ts_mean_lag7",
+    "ta_mean_lag1",
+    "ta_mean_lag3",
+    "ta_mean_lag7",
+    "p_sum_1d",
+    "p_sum_3d",
+    "p_sum_7d",
+    "has_precip",
+    "sd_mean_lag1",
+    "sweq_mean_lag1",
+    "has_snow",
+    "doy_sin",
+    "doy_cos",
+    "latitude",
+    "longitude",
+    "elevation",
+    "clay_fraction",
+    "sand_fraction",
+    "silt_fraction"
+  ],
+  "categorical_features": [
+    "climate_kg",
+    "landcover"
+  ],
+  "best_numTrees": 100,
+  "best_maxDepth": 10,
+  "validation_mae": 0.007644220880088744,
+  "persistence": {
+    "n": 33233,
+    "mae": 0.006768552563855219,
+    "rmse": 0.015352180736298675
+  },
+  "max_bins": 32,
+  "spark_version": "4.1.1",
+  "master": "local[2]",
+  "preprocessing_seconds": 1.0861234981566668,
+  "final_refit": false,
+  "test_scored": false
+}
