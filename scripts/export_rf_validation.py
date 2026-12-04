@@ -1,4 +1,5 @@
-"""Export the selected h1 strict delta RF and matched persistence predictions."""
+"""Export the selected strict delta RF and matched persistence predictions."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -7,14 +8,21 @@ from pyspark.ml import PipelineModel
 from pyspark.ml.regression import RandomForestRegressionModel
 from pyspark.sql import SparkSession, functions as F
 
+parser = argparse.ArgumentParser()
+parser.add_argument("selected_run")
+parser.add_argument("--horizon", type=int, choices=[1, 3, 7], required=True)
+args = parser.parse_args()
+
 spark = (SparkSession.builder.appName("Export RF validation")
          .config("spark.sql.session.timeZone", "UTC").getOrCreate())
 spark.sparkContext.setLogLevel("WARN")
 try:
-    run = Path.home() / "cs435-rf/h1-strict-delta-grid-20261204T043747Z"
-    root = (Path.home() / "cs435-data/task6-h1-review/features_h1").as_uri()
+    run = Path(args.selected_run).expanduser().resolve()
     params = json.loads((run / "params.json").read_text())
     assert params["target"] == "delta"
+    root = params["features_dir"].rstrip("/")
+    if root.rsplit("/", 1)[-1] != f"features_h{args.horizon}":
+        raise ValueError("Horizon does not match selected feature directory")
     preprocessing = PipelineModel.load((run / "preprocessing").as_uri())
     forest = RandomForestRegressionModel.load((run / "best_forest").as_uri())
 
@@ -45,7 +53,7 @@ try:
     ).withColumn("model", F.lit("persistence"))
     predictions = (rf.unionByName(persistence)
                    .withColumn("cell", F.lit("val"))
-                   .withColumn("horizon", F.lit(1)))
+                   .withColumn("horizon", F.lit(args.horizon)))
     destination = run / "validation_predictions"
     predictions.write.mode("errorifexists").partitionBy("model").parquet(
         destination.as_uri()
