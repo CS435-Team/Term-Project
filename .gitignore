@@ -20,3 +20,13 @@ report/*.synctex.gz
 *.pdf
 colorado-parquet/
 southwest-parquet/
+
+# Spark tables fetched from the cluster: data, not results.
+# Result CSVs, run_info.json and report figures stay tracked.
+*.parquet
+*.crc
+_SUCCESS
+spark-warehouse/
+derby.log
+metastore_db/
+*.log
