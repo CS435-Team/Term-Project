@@ -5,20 +5,28 @@ Runs on the Spark cluster, or in local mode (Colorado first).
 Input
 -----
 DAILY_DIR : Parquet from daily_aggregate.py (one row per station and day).
-STATIONS  : station table csv with the static columns: network, station,
-            latitude, longitude, elevation, climate class, land cover, soil
-            texture. Either a station-level cut of the manifest or the local
-            audit's audit_stations.csv.
+STATIONS  : the ingest output folder (task #4). Two tables are read from it:
+            station_locations/  network, station, lat, lon, elev
+            station_metadata/   long form, one row per station and quantity
+                                (soil texture per layer, land cover per year,
+                                climate class per version)
 
 Output (one row per station and day that has a target and its lags)
 -------------------------------------------------------------------
-keys     : network, station, date, split
+keys     : network, station, date, year, split
 target   : sm_mean                         (TARGET)
-lags     : <column>_lag1, _lag3, _lag7     for every column in LAG_COLUMNS
-calendar : month, doy_sin, doy_cos
+lags     : <column>_lag<k>                 exact calendar lags, see POINT_LAGS
+           sm_mean_lag<k>_fill, _age       nearest older value and how stale, k in FILL_REACH
+           p_sum_<k>d                      rain total over the k days before the forecast
+flags    : strict_ok                       exact sm_mean lags 1, 3, 7 all present
+           fill_ok                         filled sm_mean lags 3 and 7 both present
+           has_precip, has_snow            0 = the value was filled with 0
+calendar : month, doy_sin, doy_cos, season (DJF | MAM | JJA | SON)
 static   : latitude, longitude, elevation, climate_kg, landcover,
            clay_fraction, sand_fraction, silt_fraction
 partitioned by split (train | val | test).
+Same-day columns of the daily table (sm_min, sm_max, ts_mean, ...) are NOT
+written: the only value from day d in a row is the target.
 
 The split
 ---------
@@ -39,19 +47,41 @@ plus a broadcast join with the station table (about a thousand rows).
 
 Usage:
     spark-submit jobs/build_features.py DAILY_DIR STATIONS OUT_DIR
-        [--keep-frozen]
+        [--keep-frozen] [--horizon 1]
 """
 from __future__ import annotations
 
 import argparse
+import math
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql import functions as F  # noqa: F401  (used once the TODOs are filled in)
-from pyspark.sql import Window  # noqa: F401
+from pyspark.sql import functions as F
+from pyspark.sql import Window
 
 TARGET = "sm_mean"
 LAGS = (1, 3, 7)                                   # days, from the proposal
-LAG_COLUMNS = ("sm_mean", "ts_mean", "ta_mean", "p_sum", "sd_mean", "sweq_mean")
+# column -> exact calendar lags to build. Snow gets lag 1 only (not in the issue).
+POINT_LAGS = {
+    "sm_mean": LAGS,
+    "ts_mean": LAGS,
+    "ta_mean": LAGS,
+    "sd_mean": (1,),
+    "sweq_mean": (1,),
+}
+# sm_mean lag -> how many extra days back the filled version may reach.
+# Lag 1 is absent on purpose: it is never filled.
+FILL_REACH = {3: 3, 7: 3}
+PRECIP = "p_sum"
+PRECIP_SUM_DAYS = (1, 3, 7)                        # totals ending the day before the forecast
+SNOW_LAG_COLUMNS = ("sd_mean_lag1", "sweq_mean_lag1")
+EPOCH = "1970-01-01"                               # day numbers count from here
+KEYS = ("network", "station", "date", "year")      # daily columns that pass straight through
+
+# Which version of each static attribute to use (station_metadata keeps them all).
+SOIL_LAYER_M = (0.0, 0.3)                          # the layer holding the 5 cm target
+CLIMATE_SOURCE = "koeppen_geiger_2017"
+LANDCOVER_SOURCE = "CCI_landcover_2010"
+SEASONS = {"DJF": (12, 1, 2), "MAM": (3, 4, 5), "JJA": (6, 7, 8), "SON": (9, 10, 11)}
 FROZEN_BELOW_C = 0.0                               # proposal: drop soil temp < 0 C
 
 # bucket = hash mod SPLIT_BUCKETS; the first number each split does NOT include.
@@ -65,23 +95,61 @@ STATIC_COLUMNS = ("latitude", "longitude", "elevation", "climate_kg", "landcover
 
 def build_spark(app_name: str = "ismn-build-features") -> SparkSession:
     """Create the session with the timezone pinned to UTC."""
-    # TODO
-    raise NotImplementedError
+    return (SparkSession.builder.appName(app_name)
+            .config("spark.sql.session.timeZone", "UTC")
+            .getOrCreate())
 
 
 def load_daily(spark: SparkSession, daily_dir: str) -> DataFrame:
     """Read the daily table."""
-    # TODO
-    raise NotImplementedError
+    return spark.read.parquet(daily_dir)
+
+
+def check_one_row_per_day(daily: DataFrame) -> None:
+    """Stop if a station has two rows for one day: the lag windows assume one."""
+    repeats = daily.groupBy("network", "station", "date").count().filter("count > 1").count()
+    if repeats:
+        raise ValueError(f"{repeats} station-days have more than one row in the daily table")
 
 
 def load_stations(spark: SparkSession, stations_path: str) -> DataFrame:
-    """Read the station table and keep the keys plus STATIC_COLUMNS.
+    """Build one row per station with the keys plus STATIC_COLUMNS.
 
-    Give the csv an explicit schema. It is small and will be broadcast.
+    station_metadata is long: several rows per quantity (two soil layers,
+    three land-cover years, two climate versions). Each static column picks
+    one of them, named by SOIL_LAYER_M, LANDCOVER_SOURCE and CLIMATE_SOURCE.
+    The result is a few hundred rows and is broadcast in add_static().
     """
-    # TODO: rename source columns to the STATIC_COLUMNS names here.
-    raise NotImplementedError
+    keys = ["network", "station"]
+    # One station can show slightly different header values across its sensor
+    # files; min() picks one the same way every run.
+    locations = (spark.read.parquet(f"{stations_path}/station_locations")
+                 .groupBy(*keys)
+                 .agg(F.min("lat").alias("latitude"),
+                      F.min("lon").alias("longitude"),
+                      F.min("elev").alias("elevation")))
+
+    top, bottom = SOIL_LAYER_M
+    in_layer = ((F.abs(F.col("depth_from") - top) < 1e-6)
+                & (F.abs(F.col("depth_to") - bottom) < 1e-6))
+
+    def soil(quantity: str):
+        return F.max(F.when((F.col("quantity") == quantity) & in_layer,
+                            F.col("value").cast("double")))
+
+    def category(quantity: str, source: str):
+        return F.max(F.when((F.col("quantity") == quantity)
+                            & (F.col("source_name") == source), F.col("value")))
+
+    static = (spark.read.parquet(f"{stations_path}/station_metadata")
+              .groupBy(*keys)
+              .agg(soil("clay fraction").alias("clay_fraction"),
+                   soil("sand fraction").alias("sand_fraction"),
+                   soil("silt fraction").alias("silt_fraction"),
+                   category("climate classification", CLIMATE_SOURCE).alias("climate_kg"),
+                   category("land cover classification", LANDCOVER_SOURCE).alias("landcover")))
+
+    return locations.join(static, keys, "left").select(*keys, *STATIC_COLUMNS)
 
 
 def drop_frozen(daily: DataFrame) -> tuple[DataFrame, DataFrame]:
@@ -94,24 +162,48 @@ def drop_frozen(daily: DataFrame) -> tuple[DataFrame, DataFrame]:
     - Do this BEFORE the lags, or decide deliberately: a lag that points at a
       frozen day will then be null.
     """
-    # TODO
-    raise NotImplementedError
+    # A null ts_mean (no soil temperature that day) counts as not frozen.
+    frozen = F.coalesce(F.col("ts_mean") < FROZEN_BELOW_C, F.lit(False))
+    return daily.filter(~frozen), daily.filter(frozen)
 
 
 def add_calendar(daily: DataFrame) -> DataFrame:
-    """Add month, and day-of-year as a point on a circle.
+    """Add month, season, and day-of-year as a point on a circle.
 
         doy_sin = sin(2 pi doy / 365.25),  doy_cos = cos(2 pi doy / 365.25)
 
     The pair makes 31 December and 1 January neighbours; a plain day number
     puts them 364 apart.
     """
-    # TODO
-    raise NotImplementedError
+    month = F.month("date")
+    angle = F.lit(2.0 * math.pi) * F.dayofyear("date") / F.lit(365.25)
+    season = F.lit(None).cast("string")
+    for name, months in SEASONS.items():
+        season = F.when(month.isin(*months), F.lit(name)).otherwise(season)
+    return (daily.withColumn("month", month)
+            .withColumn("doy_sin", F.sin(angle))
+            .withColumn("doy_cos", F.cos(angle))
+            .withColumn("season", season))
 
 
-def add_lags(daily: DataFrame) -> DataFrame:
-    """Add <column>_lag<k> for every column in LAG_COLUMNS and k in LAGS.
+def add_lags(daily: DataFrame, horizon: int = 1) -> DataFrame:
+    """Add exact lags, filled lags with their age, rain totals and strict_ok.
+
+    Row d is the day being predicted. The forecast is made `horizon` days
+    earlier, so the newest day a feature may use is d - horizon. With
+    shift = horizon - 1, every lag k reads day d - shift - k:
+
+        <c>_lag<k>            value on day d - shift - k, null if that day is missing
+        sm_mean_lag<k>_fill   value on day d - shift - k - a, with a the smallest
+                              0..FILL_REACH[k] that has a value
+        sm_mean_lag<k>_age    that a (0 = exact, null = nothing in reach)
+        p_sum_<k>d            sum over days d - shift - k .. d - shift - 1, null
+                              unless all k days are present
+        strict_ok             every exact sm_mean lag in LAGS is present
+        fill_ok               every filled sm_mean lag is present
+
+    Needs one row per (network, station, date). All windows share one
+    partitioning and ordering, so this is one shuffle and one sort.
 
     Notes
     -----
@@ -124,8 +216,67 @@ def add_lags(daily: DataFrame) -> DataFrame:
           day 2 -> lag1 = day 1's value
           day 4 -> lag1 = null   (row-offset lag() would wrongly give day 2)
     """
-    # TODO
-    raise NotImplementedError
+    shift = horizon - 1
+    day = F.datediff(F.col("date"), F.to_date(F.lit(EPOCH)))
+
+    def frame(lo: int, hi: int):
+        return (Window.partitionBy("network", "station").orderBy(day)
+                .rangeBetween(lo, hi))
+
+    new = []
+    for column, lags in POINT_LAGS.items():
+        for k in lags:
+            # The frame holds the single day d - shift - k, or nothing.
+            new.append(F.max(column).over(frame(-(shift + k), -(shift + k)))
+                       .alias(f"{column}_lag{k}"))
+
+    for k, reach in FILL_REACH.items():
+        w = frame(-(shift + k + reach), -(shift + k))
+        # Rows in the frame are in day order, so last non-null = most recent.
+        source_day = F.max(F.when(F.col(TARGET).isNotNull(), day)).over(w)
+        new.append(F.last(TARGET, ignorenulls=True).over(w)
+                   .alias(f"{TARGET}_lag{k}_fill"))
+        new.append(((day - (shift + k)) - source_day).alias(f"{TARGET}_lag{k}_age"))
+
+    for k in PRECIP_SUM_DAYS:
+        w = frame(-(shift + k), -(shift + 1))
+        # sum() skips missing days, so demand all k of them.
+        new.append(F.when(F.count(PRECIP).over(w) == k, F.sum(PRECIP).over(w))
+                   .alias(f"{PRECIP}_{k}d"))
+
+    out = daily.select("*", *new)
+    strict = F.lit(True)
+    for k in LAGS:
+        strict = strict & F.col(f"{TARGET}_lag{k}").isNotNull()
+    filled = F.lit(True)
+    for k in FILL_REACH:
+        filled = filled & F.col(f"{TARGET}_lag{k}_fill").isNotNull()
+    return out.withColumn("strict_ok", strict).withColumn("fill_ok", filled)
+
+
+def add_indicators(features: DataFrame) -> DataFrame:
+    """Add has_precip and has_snow, and put 0 where the value is missing.
+
+    - has_precip = the longest rain total is present. The windows are nested,
+      so the shorter totals are present too. Otherwise all totals become 0.
+    - has_snow   = both snow lags are present. Otherwise both become 0.
+    Covers a network that never measures the variable and a gap at one that does.
+    """
+    rain = [f"{PRECIP}_{k}d" for k in PRECIP_SUM_DAYS]
+    has_precip = F.col(f"{PRECIP}_{max(PRECIP_SUM_DAYS)}d").isNotNull()
+    has_snow = F.lit(True)
+    for column in SNOW_LAG_COLUMNS:
+        has_snow = has_snow & F.col(column).isNotNull()
+
+    out = (features.withColumn("has_precip", has_precip.cast("int"))
+           .withColumn("has_snow", has_snow.cast("int")))
+    for column in rain:
+        out = out.withColumn(column, F.when(F.col("has_precip") == 1, F.col(column))
+                             .otherwise(F.lit(0.0)))
+    for column in SNOW_LAG_COLUMNS:
+        out = out.withColumn(column, F.when(F.col("has_snow") == 1, F.col(column))
+                             .otherwise(F.lit(0.0)))
+    return out
 
 
 def add_static(features: DataFrame, stations: DataFrame) -> DataFrame:
@@ -133,8 +284,10 @@ def add_static(features: DataFrame, stations: DataFrame) -> DataFrame:
 
     Count stations that find no match: they should be zero.
     """
-    # TODO
-    raise NotImplementedError
+    keys = ["network", "station"]
+    unmatched = features.select(*keys).distinct().join(stations, keys, "left_anti").count()
+    print(f"stations with no static row: {unmatched}")
+    return features.join(F.broadcast(stations), keys, "left")
 
 
 def assign_split(features: DataFrame) -> DataFrame:
@@ -149,40 +302,92 @@ def assign_split(features: DataFrame) -> DataFrame:
     - Rare climate classes may be missing from val or test. For the
       classification stretch goal, stratify by class or group to main letters.
     """
-    # TODO: F.pmod(F.xxhash64("network", "station"), SPLIT_BUCKETS)
-    raise NotImplementedError
+    bucket = F.pmod(F.xxhash64("network", "station"), F.lit(SPLIT_BUCKETS))
+    split = (F.when(bucket < TRAIN_BELOW, F.lit("train"))
+             .when(bucket < VAL_BELOW, F.lit("val"))
+             .otherwise(F.lit("test")))
+    return features.withColumn("split", split)
 
 
 def drop_incomplete(features: DataFrame, required: tuple[str, ...]) -> tuple[DataFrame, DataFrame]:
     """Split into (complete, incomplete): incomplete has a null in `required`.
 
-    `required` is at least TARGET and its lags. Leave precipitation and snow
-    out of it at first: most stations lack one of them, and requiring all
-    would drop most of the table.
+    `required` is TARGET and its lag 1. Lags 3 and 7 are not required here:
+    strict_ok marks the rows that have them exactly, and the _fill columns
+    cover the rest, so both variants train from this one table.
     """
-    # TODO
-    raise NotImplementedError
+    complete = F.lit(True)
+    for column in required:
+        complete = complete & F.col(column).isNotNull()
+    return features.filter(complete), features.filter(~complete)
+
+
+def drop_same_day(features: DataFrame, daily_columns: list[str]) -> DataFrame:
+    """Drop every daily-table column except the keys and the target.
+
+    What is left from day d is the target alone. Everything else in the row
+    was built from earlier days (lags, totals) or does not change (calendar,
+    static attributes).
+    """
+    same_day = [c for c in daily_columns if c not in KEYS and c != TARGET]
+    return features.drop(*same_day)
 
 
 def write_features(features: DataFrame, out_dir: str) -> None:
-    """Write partitioned by split."""
-    # TODO
-    raise NotImplementedError
+    """Write partitioned by split. Refuses to write over an existing folder."""
+    features.write.mode("errorifexists").partitionBy("split").parquet(out_dir)
 
 
 def report_counts(daily: DataFrame, thawed: DataFrame, complete: DataFrame) -> dict[str, int]:
-    """Print rows and stations at each step, and rows and stations per split."""
-    # TODO
-    raise NotImplementedError
+    """Print rows and stations at each step, and rows and stations per split.
+
+    Also the sizes of the two training sets: strict_ok rows (drop model) and
+    fill_ok rows (fill model).
+    """
+    counts: dict[str, int] = {}
+
+    def size(name: str, table: DataFrame) -> None:
+        row = table.agg(F.count(F.lit(1)).alias("rows"),
+                        F.countDistinct("network", "station").alias("stations")).first()
+        counts[f"{name}_rows"], counts[f"{name}_stations"] = row["rows"], row["stations"]
+        print(f"{name:<22}{row['rows']:>12,} rows {row['stations']:>6,} stations")
+
+    size("daily", daily)
+    size("thawed", thawed)
+    size("with target and lag 1", complete)
+    counts["dropped_frozen_rows"] = counts["daily_rows"] - counts["thawed_rows"]
+    counts["dropped_incomplete_rows"] = (counts["thawed_rows"]
+                                         - counts["with target and lag 1_rows"])
+    print(f"dropped as frozen      {counts['dropped_frozen_rows']:>12,} rows")
+    print(f"dropped, no target or lag 1 {counts['dropped_incomplete_rows']:>7,} rows")
+
+    def ones(column: str):
+        return F.sum(F.col(column).cast("int")).alias(column)
+
+    flags = ("strict_ok", "fill_ok", "has_precip", "has_snow")
+    per_split = (complete.groupBy("split")
+                 .agg(F.count(F.lit(1)).alias("rows"),
+                      F.countDistinct("network", "station").alias("stations"),
+                      *[ones(c) for c in flags])
+                 .orderBy("split").collect())
+    for row in per_split:
+        print(f"split={row['split']:<6}{row['rows']:>12,} rows {row['stations']:>6,} stations  "
+              + "  ".join(f"{c}={row[c]:,}" for c in flags))
+        for c in ("rows", "stations") + flags:
+            counts[f"{row['split']}_{c}"] = row[c]
+    return counts
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("daily_dir", help="Daily Parquet from daily_aggregate.py.")
-    parser.add_argument("stations", help="Station table csv with static columns.")
+    parser.add_argument("stations", help="Ingest output folder holding station_locations/ "
+                        "and station_metadata/.")
     parser.add_argument("out_dir", help="Features Parquet output directory.")
     parser.add_argument("--keep-frozen", action="store_true",
                         help="Do not drop days with soil temperature below 0 C.")
+    parser.add_argument("--horizon", type=int, default=1, choices=(1, 3, 7),
+                        help="Days ahead being predicted.")
     return parser.parse_args(argv)
 
 
@@ -191,12 +396,15 @@ def main(argv: list[str] | None = None) -> int:
     spark = build_spark()
 
     daily = load_daily(spark, args.daily_dir)
+    check_one_row_per_day(daily)
     thawed = daily if args.keep_frozen else drop_frozen(daily)[0]
-    features = add_lags(add_calendar(thawed))
+    features = add_indicators(add_lags(add_calendar(thawed), args.horizon))
     features = add_static(features, load_stations(spark, args.stations))
     features = assign_split(features)
-    required = (TARGET,) + tuple(f"{TARGET}_lag{k}" for k in LAGS)
+    required = (TARGET, f"{TARGET}_lag1")
     complete, _incomplete = drop_incomplete(features, required)
+    # Small table, used twice: once to write, once to count.
+    complete = drop_same_day(complete, daily.columns).cache()
 
     write_features(complete, args.out_dir)
     report_counts(daily, thawed, complete)

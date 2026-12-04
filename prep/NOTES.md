@@ -422,3 +422,82 @@ Proposed HDFS layout (not final):
 - Year window.
 - Which depth layers.
 - HDFS layout and how much raw to upload.
+
+## 11. Features and lags (issue #6, 2026-12-03)
+
+Code: `jobs/build_features.py`, `add_lags` and `add_indicators`. Written, compiles, **not run yet** (no daily table until #5).
+Experiment grid and notation: `doc/design.md`, "Lag experiments".
+Row counts below are Four Corners, replayed from `report/data/cluster/four_corners/station_good_runs.csv`. They are upper bounds: a good day there is 20+ good hours of 5 cm soil moisture, before the frozen filter.
+
+### Decisions
+
+| Item | Choice | Status |
+|---|---|---|
+| Lag meaning | calendar days back, one day's value; null if that day is missing | decided |
+| Lags built | 1, 3, 7 for soil moisture, soil temp, air temp; lag 1 only for snow depth and SWE | snow is my choice, not in the issue |
+| Rain | totals over 1, 3, 7 days ending the day before the forecast; null unless every day is present | decided |
+| Lag 1 of soil moisture | required, never filled | decided |
+| Lags 3 and 7 of soil moisture | both kept: exact (`_lag<k>`) and filled (`_lag<k>_fill` + `_lag<k>_age`) | decided: run both |
+| Fill reach | 3 extra days back for both lags (`FILL_REACH`) | decided |
+| `strict_ok` | exact lags 1, 3, 7 all present | decided |
+| Missing rain or snow | fill 0 plus `has_precip` / `has_snow`, per row | decided; per-row rule is my choice |
+| Soil temp and air temp lags | left nullable | open: require or fill, after seeing null rates |
+| `fill_ok` | filled lags 3 and 7 both present | decided |
+| Soil texture layer | 0 to 0.3 m (`SOIL_LAYER_M`) | my choice: the layer holding the 5 cm target |
+| Climate class version | Köppen-Geiger 2017 (`CLIMATE_SOURCE`) | my choice: newer, finer grid |
+| Land cover year | ESA CCI 2010 (`LANDCOVER_SOURCE`) | my choice: closest to the data window |
+| Station table | read from the ingest folder: `station_locations/` + `station_metadata/` | my choice: no csv with soil texture exists |
+| Frozen days | dropped before the lags; null soil temp counts as not frozen | skeleton default kept |
+| Same-day columns | every daily column except keys and target is dropped before writing | decided (issue criterion) |
+| Station split | hash of (network, station) mod 10: 0-6 train, 7-8 val, 9 test | skeleton; the 2026 hold-out belongs to #8 |
+| Horizon | `--horizon` 1, 3 or 7; one features table per horizon | decided |
+| Target | store `sm_mean`; train on `Δ_H = sm_mean − sm_mean_lag1` | proposed |
+
+### Definitions
+- `x(d)` = daily value on day number `d = datediff(date, 1970-01-01)`.
+- Row `d` is the day predicted. Forecast is made `H` days earlier. `shift = H − 1`.
+- Exact lag: `lag_k = x(d − shift − k)`.
+- Filled lag: `x(d − shift − k − a)`, `a` the smallest of 0..3 with a value. `age = a`. Null if none.
+- Rain total: `Σ p(d − shift − j)`, `j = 1..k`, only if all `k` days exist.
+- Window: partition by (network, station), order by day number, `rangeBetween`. One shuffle, one sort. Needs one row per station and day.
+- Persistence at any horizon = `sm_mean_lag1`.
+
+| Horizon | lag 1 | lag 3 | lag 7 |
+|---:|---|---|---|
+| 1 | d−1 | d−3 | d−7 |
+| 3 | d−3 | d−5 | d−9 |
+| 7 | d−7 | d−9 | d−13 |
+
+- Reach 3 keeps the two fills apart: lag 3 draws from 3 to 6 days back, lag 7 from 7 to 10 (at `H = 1`).
+
+### What each rule keeps
+
+Share of 362,061 good days:
+
+| Required | `H = 1` | `H = 3` | `H = 7` |
+|---|---:|---:|---:|
+| target + lag 1 | 89.9% (325,360) | 85.3% (308,731) | 83.2% (301,263) |
+| strict: + exact lags 3 and 7 | 72.5% (262,563) | 70.4% (254,944) | 69.4% (251,186) |
+
+Fill reach, `H = 1`, share of the 325,360 rows with target + lag 1:
+
+| Reach | Rows with both lags usable | Share |
+|---:|---:|---:|
+| 0 (strict) | 262,563 | 80.7% |
+| 1 | 286,252 | 88.0% |
+| 2 | 298,138 | 91.6% |
+| 3 | 304,874 | 93.7% |
+| 5 | 312,044 | 95.9% |
+| 7 | 315,462 | 97.0% |
+| 14 | 319,400 | 98.2% |
+
+- Requiring every day t−1..t−7 would keep 63.3%. Not used.
+- By network, strict at `H = 1`: SNOTEL 71.8%, USCRN 79.6%.
+- Rows lost sit at the start of runs of good days: after thaw and around flag gaps.
+- Not counted yet: fill rows at `H = 3` and `H = 7`.
+
+### Watch for
+- Sensor swaps: a lag across a swap carries a step (median 0.043 m³/m³), a fake change.
+- `drop_frozen` runs before the lags, so frozen days are gaps. Intended.
+- Same-day columns (`sm_min`, `sm_max`, `sm_n`, same-day `ts`, `ta`) must not reach the model. Not handled yet.
+- pandas check: `shift(k)` agrees only after `asfreq("D")`.
