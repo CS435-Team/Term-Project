@@ -56,14 +56,35 @@ def main():
         preds = part if preds is None else preds.unionByName(part)
 
     # 1. Keep only rows that EVERY model predicted, so no model gets easier days.
-    #    Counted per horizon: if the forest only has 1-day predictions, the 3- and 7-day
-    #    baselines are still kept (compared among themselves). This also matches rows
-    #    automatically when one model used fewer rows (e.g. strict lags only).
     keys = ["horizon", "cell", "network", "station", "date"]
-    models_per_h = preds.groupBy("horizon").agg(F.countDistinct("model").alias("m"))
-    shared = (preds.groupBy(*keys).agg(F.countDistinct("model").alias("k"))
-              .join(models_per_h, "horizon")
-              .filter(F.col("k") == F.col("m")).drop("k", "m"))
+    preds = preds.dropDuplicates(cols)
+    if preds.groupBy(*keys, "model").count().filter(
+        F.col("count") > 1
+    ).limit(1).count():
+        raise ValueError("Duplicate prediction keys for the same model")
+    if preds.filter(
+        F.col("pred").isNull() | F.isnan("pred")
+        | (F.abs(F.col("pred")) == float("inf"))
+        | F.col(TARGET).isNull() | F.isnan(TARGET)
+        | (F.abs(F.col(TARGET)) == float("inf"))
+    ).limit(1).count():
+        raise ValueError("Missing or nonfinite predictions/targets")
+    if preds.groupBy(*keys).agg(
+        F.countDistinct(TARGET).alias("targets")
+    ).filter(F.col("targets") != 1).limit(1).count():
+        raise ValueError("Models disagree on the target for a prediction key")
+
+    # Require the models available at each horizon, not across all horizons.
+    expected = preds.groupBy("horizon").agg(
+        F.countDistinct("model").alias("expected_models")
+    )
+    shared = (preds.groupBy(*keys)
+              .agg(F.countDistinct("model").alias("k"))
+              .join(expected, "horizon")
+              .filter(F.col("k") == F.col("expected_models"))
+              .select(*keys))
+    if not shared.limit(1).count():
+        raise ValueError("No shared prediction rows remain")
     preds = preds.join(shared, keys).withColumn("err", F.col("pred") - F.col(TARGET)).cache()
 
     # 2. One small table per station: error sums. Everything below is built from it,
@@ -71,7 +92,6 @@ def main():
     per_station = (preds.groupBy("horizon", "cell", "model", "network", "station", "climate_kg")
                    .agg(F.count("*").alias("n"),
                         F.sum(F.abs("err")).alias("sae"),
-                        F.sum("err").alias("se"),
                         F.sum(F.col("err") ** 2).alias("sse"),
                         F.sum(TARGET).alias("sy"),
                         F.sum(F.col(TARGET) ** 2).alias("syy"))
@@ -82,7 +102,6 @@ def main():
                 .agg(F.count("*").alias("n"),
                      F.avg(F.abs("err")).alias("mae"),
                      F.sqrt(F.avg(F.col("err") ** 2)).alias("rmse"),
-                     F.avg("err").alias("bias"),
                      F.sum(F.col("err") ** 2).alias("sse"),
                      F.variance(TARGET).alias("vy"))
                 .orderBy("horizon", "cell", *group_cols, "mae").collect())
@@ -92,8 +111,8 @@ def main():
             key = tuple(r[c] for c in ["horizon", "cell", *group_cols])
             r2 = 1 - r.sse / (r.vy * (r.n - 1)) if r.vy and r.n > 1 else float("nan")
             skill = 1 - r.mae / base[key] if base.get(key) else float("nan")
-            out.append([*key, r.model, r.n, fmt(r.mae), fmt(r.rmse), fmt(r2, 4), fmt(r.bias), fmt(skill, 4)])
-        write(f"{args.out_dir}/{out_name}", ["horizon", "cell", *group_cols, "model", "n", "mae", "rmse", "r2", "bias", "skill_vs_persistence"], out)
+            out.append([*key, r.model, r.n, fmt(r.mae), fmt(r.rmse), fmt(r2, 4), fmt(skill, 4)])
+        write(f"{args.out_dir}/{out_name}", ["horizon", "cell", *group_cols, "model", "n", "mae", "rmse", "r2", "skill_vs_persistence"], out)
 
     group_scores(["season"], "by_season.csv")
     group_scores(["climate_kg"], "by_climate.csv")
@@ -111,22 +130,22 @@ def main():
         idx = {s: i for i, s in enumerate(stations)}
         models = sorted({r.model for r in rows})
         S = len(stations)
-        arr = {m: np.zeros((S, 6)) for m in models}          # n, sae, sse, sy, syy, se per station
+        arr = {m: np.zeros((S, 5)) for m in models}          # n, sae, sse, sy, syy per station
         for r in rows:
-            arr[r.model][idx[(r.network, r.station)]] = [r.n, r.sae, r.sse, r.sy, r.syy, r.se]
+            arr[r.model][idx[(r.network, r.station)]] = [r.n, r.sae, r.sse, r.sy, r.syy]
         draws = rng.integers(0, S, size=(B, S))
         counts = np.stack([np.bincount(d, minlength=S) for d in draws])   # B x S weights
 
         def stats(a, w):
-            n, sae, sse, sy, syy, se = (w @ a).T if w.ndim == 2 else w @ a
-            mae, rmse, bias = sae / n, np.sqrt(sse / n), se / n
+            n, sae, sse, sy, syy = (w @ a).T if w.ndim == 2 else w @ a
+            mae, rmse = sae / n, np.sqrt(sse / n)
             r2 = 1 - sse / (syy - sy * sy / n)
-            return mae, rmse, r2, bias
+            return mae, rmse, r2
 
         base_mae_b = stats(arr[BASE], counts)[0] if BASE in arr else None
         base_mae = stats(arr[BASE], np.ones(S))[0] if BASE in arr else None
         for m in models:
-            mae, rmse, r2, bias = stats(arr[m], np.ones(S))
+            mae, rmse, r2 = stats(arr[m], np.ones(S))
             mae_b = stats(arr[m], counts)[0]
             lo, hi = np.percentile(mae_b, [2.5, 97.5])
             if base_mae is not None:
@@ -137,10 +156,10 @@ def main():
             summary[(h, cell, m)] = dict(mae=mae, lo=lo, hi=hi, skill=skill, sk_lo=sk_lo, sk_hi=sk_hi,
                                          mae_b=mae_b, stations=S)
             table.append([h, cell, m, S, int(arr[m][:, 0].sum()), fmt(mae), fmt(lo), fmt(hi),
-                          fmt(rmse), fmt(r2, 4), fmt(bias), fmt(skill, 4), fmt(sk_lo, 4), fmt(sk_hi, 4)])
+                          fmt(rmse), fmt(r2, 4), fmt(skill, 4), fmt(sk_lo, 4), fmt(sk_hi, 4)])
     write(f"{args.out_dir}/test_metrics.csv",
           ["horizon", "cell", "model", "stations", "n", "mae", "mae_ci_lo", "mae_ci_hi",
-           "rmse", "r2", "bias", "skill_vs_persistence", "skill_ci_lo", "skill_ci_hi"], table)
+           "rmse", "r2", "skill_vs_persistence", "skill_ci_lo", "skill_ci_hi"], table)
 
     # 4. Plain-language verdicts. "Supported" needs the whole 95% interval on the right side.
     lines = []
