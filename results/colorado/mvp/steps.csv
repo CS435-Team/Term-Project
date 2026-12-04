@@ -1,0 +1,10 @@
+started_utc,region,step,status,seconds,executor_memory,code_version
+2026-12-04T08:13:04Z,colorado,ingest,failed,5,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:17:45Z,colorado,ingest,ok,459,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:26:24Z,colorado,preprocess,ok,54,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:27:48Z,colorado,rnn_export,ok,15,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:30:18Z,colorado,ingest,ok,285,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:35:10Z,colorado,preprocess,ok,34,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T08:35:46Z,colorado,rnn_export,ok,14,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T09:01:26Z,colorado,baseline,ok,96,2g,0752b48-dirty lgcsu/full-rerun
+2026-12-04T09:03:08Z,colorado,random_forest,ok,467,2g,0752b48-dirty lgcsu/full-rerun

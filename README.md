@@ -62,7 +62,7 @@ PYSPARK_PYTHON="$(command -v python)" spark-submit \
   "$HOME/cs435-project-daily/20261203T235510532993Z"
 ```
 
-See [task #5 results](doc/task5-results.md) for confirmed cleaning rules,
+See [task #5 results](doc/task5-results.md) for confirmed cleaning rules,k
 Colorado and Southwest inputs, output paths, funnels and verification results.
 
 ## Introduction: Problem Formulation

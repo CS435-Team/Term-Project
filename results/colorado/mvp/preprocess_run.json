@@ -1,0 +1,58 @@
+{
+  "ingest": "hdfs:///ismn/mvp/colorado/ingest",
+  "data": "hdfs:///ismn/mvp/colorado",
+  "results": "results/colorado/mvp",
+  "horizons": [
+    1,
+    3,
+    7
+  ],
+  "spark_version": "4.1.1",
+  "master": "spark://MASTER",
+  "shuffle_partitions": "24",
+  "code_version": "0752b48-dirty lgcsu/full-rerun",
+  "steps": [
+    {
+      "step": "check hourly input",
+      "seconds": 13.1,
+      "station_hours": 19915596,
+      "hours_with_two_sensors": 0,
+      "hours_off_the_hour": 0
+    },
+    {
+      "step": "build daily table",
+      "seconds": 10.8,
+      "rows": 188209,
+      "days_with_conflicts": 0,
+      "days_with_extra_layers": 0
+    },
+    {
+      "step": "write daily table",
+      "seconds": 0.7
+    },
+    {
+      "step": "features h1",
+      "seconds": 2.4,
+      "rows": 56591,
+      "train": 37795,
+      "test": 9234,
+      "val": 9562
+    },
+    {
+      "step": "features h3",
+      "seconds": 1.3,
+      "rows": 53724,
+      "train": 35899,
+      "test": 8759,
+      "val": 9066
+    },
+    {
+      "step": "features h7",
+      "seconds": 1.1,
+      "rows": 52182,
+      "train": 34883,
+      "test": 8488,
+      "val": 8811
+    }
+  ]
+}
