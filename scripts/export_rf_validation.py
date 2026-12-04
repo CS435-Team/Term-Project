@@ -1,4 +1,4 @@
-"""Export the selected strict delta RF and matched persistence predictions."""
+"""Export selected delta RF and persistence on strict validation rows."""
 import argparse
 import json
 import math
@@ -33,6 +33,15 @@ try:
         F.col("date").isNull()
         | (F.col("date") >= F.lit("2025-12-25").cast("date"))
     ).limit(1).count() == 0
+
+    temperatures = [
+        c for c in params["numeric_features"] if c.startswith(("ts_", "ta_"))
+    ]
+    for c in temperatures:
+        v = F.col(c).cast("double")
+        val = val.withColumn(c, F.when(
+            F.isnan(v) | (F.abs(v) == float("inf")), F.lit(None)
+        ).otherwise(v))
 
     scored = forest.transform(preprocessing.transform(val)).withColumn(
         "pred", F.col("prediction") + F.col("sm_mean_lag1")

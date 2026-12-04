@@ -1,6 +1,6 @@
 # Task 10: H1/H3/H7 Random Forest results
 
-## Data and validation
+## H1 strict data and validation
 - Features: task6-four_corners-features_h1-20261203.tar.gz.
 - Strict calendar lags; horizon 1 day.
 - Training: 163,100 rows across 161 stations.
@@ -122,7 +122,7 @@ argument and --horizon {1,3,7}. They read features_dir from params.json and
 reject a feature-folder name that does not match the requested horizon.
 Existing H1 commands must now supply these arguments too.
 
-## Final-model reload verification
+## Strict final-model reload verification
 
 All three final refitted preprocessing pipelines and forests were loaded
 from disk and used to regenerate RF test predictions. Station-day keys
@@ -134,7 +134,144 @@ predictions. Every prediction matched within an absolute tolerance of 1e-12:
 
 This check computed no test-performance metrics.
 
+## Filled-lag experiment
+
+Following the proposed lag experiment in doc/design.md, fill models train
+on fill_ok rows, using sm_mean_lag3_fill and sm_mean_lag7_fill plus their
+age columns. Each fill reaches at most three extra days backward.
+sm_mean_lag1 remains exact and is the delta reference and persistence prediction.
+
+Each horizon tested the same nine tree/depth combinations as the strict
+grids. Preprocessing was fitted on training only. Selection used MAE on
+strict validation rows; extra validation rows were scored separately.
+H1 fill won the proposed H1 selection rule, so fill was also run for H3/H7.
+The lag experiment section of the design was marked not yet team-reviewed.
+
+| Horizon | Fill train rows | Strict validation rows | Trees | Depth | Fill RF MAE | Strict RF MAE | Fill RF RMSE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| H1 | 189,282 | 33,233 | 100 | 5 | 0.005922893 | 0.005999390 | 0.014810487 |
+| H3 | 182,141 | 32,187 | 50 | 5 | 0.016650576 | 0.016774238 | 0.031010361 |
+| H7 | 178,573 | 31,753 | 50 | 5 | 0.031135530 | 0.031189001 | 0.046653464 |
+
+Fill RF validation MAE was approximately 1.28%, 0.74%, and 0.17% lower
+than the selected strict RF at H1, H3, and H7 respectively.
+These compare separately tuned models trained on different row populations;
+they do not isolate the effect of filling from additional training data.
+No statistical-significance claim is made.
+
+### Extra validation rows
+
+These rows have usable filled lags but lack at least one exact moisture lag.
+The strict model cannot predict them under its input policy.
+
+| Horizon | Extra rows | Fill RF MAE | Persistence MAE | Fill RF RMSE | Persistence RMSE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H1 | 6,027 | 0.006495258 | 0.007418535 | 0.013140506 | 0.013783283 |
+| H3 | 5,489 | 0.017135165 | 0.019031350 | 0.027804084 | 0.029988108 |
+| H7 | 5,193 | 0.030952577 | 0.033611599 | 0.043224660 | 0.048531081 |
+
+Results and settings are in results/rf/h1-fill-delta/,
+results/rf/h3-fill-delta/, and results/rf/h7-fill-delta/.
+All selected training-only models reproduced strict validation count and
+MAE on reload. Validation results are not final-refit test scores.
+
+### Fill final fit and handoff
+
+Preprocessing and forests were refitted on all usable train/train and
+val/train rows before 2025-12-25, including extra validation rows.
+
+| Horizon | Refit rows | T1 rows/model | T2 rows/model | T3 rows/model | Reload-verified RF predictions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H1 | 228,542 | 26,740 | 35,740 | 5,904 | 68,384 |
+| H3 | 219,817 | 25,684 | 34,336 | 5,670 | 65,690 |
+| H7 | 215,519 | 24,961 | 33,532 | 5,531 | 64,024 |
+
+Final model directories on Helena:
+- ~/cs435-rf/h1-fill-delta-grid-20261204T064648Z/final_train_val
+- ~/cs435-rf/h3-fill-delta-grid-20261204T065934Z/final_train_val
+- ~/cs435-rf/h7-fill-delta-grid-20261204T071307Z/final_train_val
+
+Each final preprocessing pipeline and forest was reloaded. Regenerated RF
+predictions matched exported station-day keys and counts, with no duplicate
+keys or nonfinite predictions, within absolute tolerance 1e-12.
+RF and persistence exports have matching counts. No test metrics were computed.
+Future rows from original validation stations remain omitted.
+
+Archives contain only predictions/ and manifest.json, including rf and
+matched persistence. Contents were checked, Windows download SHA256 values
+matched Helena, and all three archives were uploaded to the team Drive.
+
+| Archive | SHA256 |
+| --- | --- |
+| task10-h1-fill-delta-predictions.tar.gz | 7bf9c6d00f4263099737ceb98212afd857d0d95f9630de888e70425b754a9297 |
+| task10-h3-fill-delta-predictions.tar.gz | 38089ef99db2684ca248d3e32786e70d6068251a3448769eee80dcbe849bea09 |
+| task10-h7-fill-delta-predictions.tar.gz | a9f06ef34945f6110981f148da35592bd4ae4ef88eaa9811072f4f576c097048 |
+
+Strict and fill archives both use model names rf and persistence.
+Evaluate them separately or explicitly rename variants before combining;
+loading both unchanged creates conflicting prediction keys.
+Use shared keys when comparing models with different coverage.
+
+## Station-attribute ablation
+
+The no-static variant removes latitude, longitude, elevation, clay/sand/silt
+fractions, climate class, and land cover. It retains weather, moisture,
+calendar and fill-age predictors. Station IDs are not predictors in either model.
+
+Each horizon uses the full fill model's selected tree count and depth:
+H1 100/5, H3 50/5, H7 50/5. These are fixed-configuration ablations,
+not separately tuned no-static grids. Seed and featureSubsetStrategy remain
+435 and onethird. Removing predictors also changes the number of candidate
+features sampled under onethird.
+
+| Horizon | Strict validation rows | Full fill RF MAE | No-static MAE | MAE reduction from adding static attributes |
+| --- | ---: | ---: | ---: | ---: |
+| H1 | 33,233 | 0.005922893 | 0.005928975 | 0.10% |
+| H3 | 32,187 | 0.016650576 | 0.016693547 | 0.26% |
+| H7 | 31,753 | 0.031135530 | 0.031148501 | 0.04% |
+
+Reduction is 1 - MAE(full) / MAE(no-static). These validation estimates
+are below 10%; final paired test evaluation is needed for the RQ3 verdict.
+All three saved training-only models reproduced validation count and MAE
+on reload. Small results are in results/rf/h{1,3,7}-fill-no-static/.
+
+### Ablation final fit and handoff
+
+Final preprocessing and forests were refitted on the same usable train +
+validation populations as the full fill models, before 2025-12-25.
+
+| Horizon | Refit rows | T1 rows/model | T2 rows/model | T3 rows/model | Reload-verified predictions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H1 | 228,542 | 26,740 | 35,740 | 5,904 | 68,384 |
+| H3 | 219,817 | 25,684 | 34,336 | 5,670 | 65,690 |
+| H7 | 215,519 | 24,961 | 33,532 | 5,531 | 64,024 |
+
+Final model directories on Helena:
+- ~/cs435-rf/h1-fill-no-static-20261204T074231Z/final_train_val
+- ~/cs435-rf/h3-fill-no-static-20261204T074319Z/final_train_val
+- ~/cs435-rf/h7-fill-no-static-20261204T074353Z/final_train_val
+
+Each final model was reloaded and reproduced exported prediction keys,
+counts and values within absolute tolerance 1e-12, with no duplicate keys
+or nonfinite predictions. No test-performance metrics were computed.
+
+Archives contain predictions/ and manifest.json, with model names
+rf_no_static and persistence. Contents were checked, Windows download
+checksums matched Helena, and archives were uploaded to the team Drive.
+
+| Archive | SHA256 |
+| --- | --- |
+| task10-h1-fill-no-static-predictions.tar.gz | 55a6966cb2e21e2d9970d0692bf7940af912732af83a97c1ca807f45e30c39ca |
+| task10-h3-fill-no-static-predictions.tar.gz | 9d628e73fdea8edc99ab0b838e565ce512f4a91e193b7e337f393289b359b568 |
+| task10-h7-fill-no-static-predictions.tar.gz | dc35ead8ab515493f660535d0d20c6fd388080a7ed34afdd903655914b59afc6 |
+
+Evaluate alongside full fill RF using --main rf --ablation rf_no_static.
+Exclude strict RF exports from that run. Identical persistence copies can
+be collapsed by the evaluator's full-row deduplication; conflicting copies
+must still be rejected.
+
 ## Remaining work
-- Task #11: incorporate H3/H7 RF predictions into final scoring and breakdowns.
-- Filled-lag comparison and station-attribute ablation remain outstanding.
+
+- Task #11: incorporate fill RF predictions into final scoring and breakdowns.
+- Task #11: paired full-fill versus no-static test evaluation for RQ3.
 - Task #10 remains open pending the remaining experiments.

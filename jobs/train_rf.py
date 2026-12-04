@@ -59,7 +59,25 @@ def main():
     parser.add_argument("--depths", nargs="+", type=int, default=[5, 10, 15])
     parser.add_argument("--target-mode", choices=["direct", "delta"],
                         default="direct")
+    parser.add_argument("--lag-policy", choices=["strict", "fill"],
+                        default="strict")
+    parser.add_argument("--no-static", action="store_true",
+                        help="Remove location, soil, climate and land-cover predictors")
     args = parser.parse_args()
+    static_numeric = {
+        "latitude", "longitude", "elevation",
+        "clay_fraction", "sand_fraction", "silt_fraction",
+    }
+    numeric = [
+        c for c in NUMERIC if not (args.no_static and c in static_numeric)
+    ]
+    categorical = [] if args.no_static else list(CATEGORICAL)
+    if args.lag_policy == "fill":
+        numeric = [
+            c + "_fill" if c in ("sm_mean_lag3", "sm_mean_lag7") else c
+            for c in numeric
+        ] + ["sm_mean_lag3_age", "sm_mean_lag7_age"]
+    row_flag = "strict_ok" if args.lag_policy == "strict" else "fill_ok"
     if any(t < 1 for t in args.trees):
         parser.error("Tree counts must be positive")
     if any(d < 1 or d > 30 for d in args.depths):
@@ -77,14 +95,14 @@ def main():
             root + "/station_group=train/time_group=train",
             root + "/station_group=val/time_group=train",
         )
-        required = NUMERIC + CATEGORICAL + [
-            "network", "station", "date", "sm_mean", "strict_ok",
+        required = numeric + categorical + [
+            "network", "station", "date", "sm_mean", "strict_ok", row_flag,
             "station_group", "time_group",
         ]
         missing = sorted(set(required) - set(df.columns))
         if missing:
             raise ValueError(f"Missing columns: {missing}")
-        df = df.filter(F.col("strict_ok"))
+        df = df.filter(F.col(row_flag))
         if df.filter(
             F.col("date").isNull()
             | (F.col("date") >= F.lit("2025-12-25").cast("date"))
@@ -98,7 +116,7 @@ def main():
 
         # Reject missing/nonfinite inputs except temperatures, which are imputed.
         invalid = F.lit(False)
-        for name in NUMERIC + ["sm_mean"]:
+        for name in numeric + ["sm_mean"]:
             value = F.col(name).cast("double")
             nonfinite = F.isnan(value) | (F.abs(value) == float("inf"))
             if name in TEMPERATURES:
@@ -111,7 +129,13 @@ def main():
             raise ValueError("Missing/nonfinite required numeric inputs")
 
         train = df.filter("station_group = 'train'").cache()
-        val = df.filter("station_group = 'val'").cache()
+        # Tune both lag treatments on the same strict validation population.
+        val = df.filter(
+            (F.col("station_group") == "val") & F.col("strict_ok")
+        ).cache()
+        extra_val = df.filter(
+            (F.col("station_group") == "val") & ~F.col("strict_ok")
+        )
         n_train, n_val = train.count(), val.count()
         if not n_train or not n_val:
             raise ValueError("Train and validation must both contain rows")
@@ -123,8 +147,8 @@ def main():
 
         imputed = [c + "_imputed" for c in TEMPERATURES]
         assembled = [
-            c + "_imputed" if c in TEMPERATURES else c for c in NUMERIC
-        ] + [c + "_index" for c in CATEGORICAL]
+            c + "_imputed" if c in TEMPERATURES else c for c in numeric
+        ] + [c + "_index" for c in categorical]
         stages = [
             Imputer(strategy="median", inputCols=TEMPERATURES,
                     outputCols=imputed),
@@ -132,7 +156,7 @@ def main():
         stages += [
             StringIndexer(inputCol=c, outputCol=c + "_index",
                           handleInvalid="keep")
-            for c in CATEGORICAL
+            for c in categorical
         ]
         stages.append(VectorAssembler(
             inputCols=assembled, outputCol="features",
@@ -154,8 +178,8 @@ def main():
         x_val.count()
 
         max_bins = max(
-            32, *[len(m.labels) + 1 for m in preprocessing.stages
-                  if hasattr(m, "labels")]
+            [32] + [len(m.labels) + 1 for m in preprocessing.stages
+                    if hasattr(m, "labels")]
         )
         baseline = score(x_val, "sm_mean_lag1")
         write_csv(output / "persistence_validation.csv", [baseline])
@@ -187,19 +211,36 @@ def main():
                     best, best_mae = model, metrics["mae"]
 
         best.write().save((output / "best_forest").resolve().as_uri())
+        if args.lag_policy == "fill":
+            n_extra = extra_val.count()
+            if n_extra:
+                extra_predictions = best.transform(preprocessing.transform(extra_val))
+                if args.target_mode == "delta":
+                    extra_predictions = extra_predictions.withColumn(
+                        "prediction",
+                        F.col("prediction") + F.col("sm_mean_lag1")
+                    )
+                write_csv(output / "extra_validation.csv", [
+                    dict(model="rf", **score(extra_predictions, "prediction")),
+                    dict(model="persistence", **score(extra_val, "sm_mean_lag1")),
+                ])
+            print(f"Extra validation rows: {n_extra}", flush=True)
         write_csv(output / "importances.csv", sorted(
             [{"feature": c, "importance": float(v)}
              for c, v in zip(assembled, best.featureImportances)],
             key=lambda row: -row["importance"],
         ))
         params = dict(
-            seed=SEED, lag_policy="strict", target=args.target_mode,
+            seed=SEED, lag_policy=args.lag_policy, target=args.target_mode,
             prediction_rule=("forest prediction + sm_mean_lag1"
                              if args.target_mode == "delta"
                              else "forest prediction"),
             train_rows=n_train, validation_rows=n_val,
-            features_dir=root, numeric_features=NUMERIC,
-            categorical_features=CATEGORICAL,
+            features_dir=root, numeric_features=numeric,
+            validation_population="strict",
+            extra_validation_rows=(n_extra if args.lag_policy == "fill" else 0),
+            categorical_features=categorical,
+            station_attributes=not args.no_static,
             best_numTrees=best.getNumTrees,
             best_maxDepth=best.getMaxDepth(),
             validation_mae=best_mae, persistence=baseline,

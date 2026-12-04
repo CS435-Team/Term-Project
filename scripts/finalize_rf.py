@@ -1,11 +1,11 @@
-"""Refit the selected strict delta RF and export unscored test predictions."""
+"""Refit the selected delta RF and export unscored test predictions."""
 import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from jobs.train_rf import NUMERIC, CATEGORICAL, TEMPERATURES, SEED
+from jobs.train_rf import SEED
 
 from pyspark.ml import Pipeline
 from pyspark.ml.feature import Imputer, StringIndexer, VectorAssembler
@@ -17,13 +17,22 @@ parser.add_argument("selected_run")
 parser.add_argument("--horizon", type=int, choices=[1, 3, 7], required=True)
 args = parser.parse_args()
 
-spark = (SparkSession.builder.appName("Finalize strict delta RF")
+spark = (SparkSession.builder.appName("Finalize delta RF")
          .config("spark.sql.session.timeZone", "UTC").getOrCreate())
 spark.sparkContext.setLogLevel("WARN")
 try:
     selected = Path(args.selected_run).expanduser().resolve()
     params = json.loads((selected / "params.json").read_text())
     assert params["target"] == "delta"
+    lag_policy = params["lag_policy"]
+    if lag_policy not in ("strict", "fill"):
+        raise ValueError("Unsupported lag policy")
+    row_flag = "strict_ok" if lag_policy == "strict" else "fill_ok"
+    numeric = params["numeric_features"]
+    categorical = params["categorical_features"]
+    station_attributes = params.get("station_attributes", True)
+    model_name = "rf" if station_attributes else "rf_no_static"
+    temperatures = [c for c in numeric if c.startswith(("ts_", "ta_"))]
     root = params["features_dir"].rstrip("/")
     if root.rsplit("/", 1)[-1] != f"features_h{args.horizon}":
         raise ValueError("Horizon does not match selected feature directory")
@@ -33,16 +42,16 @@ try:
     def read(paths):
         df = (spark.read.option("basePath", root)
               .parquet(*[root + "/" + p for p in paths])
-              .filter(F.col("strict_ok")))
-        for c in TEMPERATURES:
+              .filter(F.col(row_flag)))
+        for c in temperatures:
             v = F.col(c).cast("double")
             df = df.withColumn(c, F.when(
                 F.isnan(v) | (F.abs(v) == float("inf")), F.lit(None)
             ).otherwise(v))
         invalid = F.col("date").isNull()
-        for c in NUMERIC + ["sm_mean"]:
+        for c in numeric + ["sm_mean"]:
             v = F.col(c).cast("double")
-            if c not in TEMPERATURES:
+            if c not in temperatures:
                 invalid = invalid | v.isNull() | F.isnan(v) | (F.abs(v) == float("inf"))
         if df.filter(invalid).limit(1).count():
             raise ValueError("Invalid required inputs")
@@ -59,20 +68,25 @@ try:
     if fit.filter(F.col("date") >= F.lit("2025-12-25").cast("date")).limit(1).count():
         raise ValueError("Refit contains gap/test targets")
     n_fit = fit.count()
-    assert n_fit == params["train_rows"] + params["validation_rows"]
+    expected_fit = params["train_rows"] + params["validation_rows"]
+    if lag_policy == "fill":
+        if params.get("validation_population") != "strict":
+            raise ValueError("Expected strict validation selection for fill run")
+        expected_fit += params["extra_validation_rows"]
+    assert n_fit == expected_fit, (n_fit, expected_fit)
 
     assembled = [
-        c + "_imputed" if c in TEMPERATURES else c for c in NUMERIC
-    ] + [c + "_index" for c in CATEGORICAL]
+        c + "_imputed" if c in temperatures else c for c in numeric
+    ] + [c + "_index" for c in categorical]
     stages = [Imputer(
-        strategy="median", inputCols=TEMPERATURES,
-        outputCols=[c + "_imputed" for c in TEMPERATURES]
+        strategy="median", inputCols=temperatures,
+        outputCols=[c + "_imputed" for c in temperatures]
     )] + [
         StringIndexer(inputCol=c, outputCol=c + "_index", handleInvalid="keep")
-        for c in CATEGORICAL
+        for c in categorical
     ] + [VectorAssembler(inputCols=assembled, outputCol="features")]
     preprocessing = Pipeline(stages=stages).fit(fit)
-    max_bins = max(32, *[
+    max_bins = max([32] + [
         len(m.labels) + 1 for m in preprocessing.stages if hasattr(m, "labels")
     ])
     forest = RandomForestRegressor(
@@ -101,7 +115,7 @@ try:
     )
     keys = ["network", "station", "date", "season", "climate_kg",
             "station_group", "time_group", "cell", "sm_mean"]
-    rf = scored.select(*keys, "pred").withColumn("model", F.lit("rf"))
+    rf = scored.select(*keys, "pred").withColumn("model", F.lit(model_name))
     persistence = test.select(
         *keys, F.col("sm_mean_lag1").alias("pred")
     ).withColumn("model", F.lit("persistence"))
@@ -121,7 +135,9 @@ try:
     saved.groupBy("cell", "model").count().orderBy("cell", "model").show()
     manifest = dict(
         selected_run=str(selected), features_dir=root,
-        target_mode="delta", lag_policy="strict", horizon=args.horizon,
+        target_mode="delta", lag_policy=lag_policy, horizon=args.horizon,
+        numeric_features=numeric, categorical_features=categorical,
+        station_attributes=station_attributes, model=model_name,
         refit_rows=n_fit, refit_groups=["train/train", "val/train"],
         numTrees=params["best_numTrees"], maxDepth=params["best_maxDepth"],
         seed=SEED, maxBins=max_bins, test_metrics_computed=False,
