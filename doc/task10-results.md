@@ -122,8 +122,19 @@ argument and --horizon {1,3,7}. They read features_dir from params.json and
 reject a feature-folder name that does not match the requested horizon.
 Existing H1 commands must now supply these arguments too.
 
+## Final-model reload verification
+
+All three final refitted preprocessing pipelines and forests were loaded
+from disk and used to regenerate RF test predictions. Station-day keys
+and counts matched the saved exports, with no duplicate keys or nonfinite
+predictions. Every prediction matched within an absolute tolerance of 1e-12:
+- H1: 59,452 predictions.
+- H3: 57,752 predictions.
+- H7: 56,965 predictions.
+
+This check computed no test-performance metrics.
+
 ## Remaining work
 - Task #11: incorporate H3/H7 RF predictions into final scoring and breakdowns.
 - Filled-lag comparison and station-attribute ablation remain outstanding.
-- Independently reload-check the final refitted models.
 - Task #10 remains open pending the remaining experiments.
