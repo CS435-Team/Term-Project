@@ -152,7 +152,10 @@ def main():
                    .join(by_station, ["network", "station", "doy"], "left")
                    .join(by_climate, ["climate_kg", "doy"], "left")
                    .join(by_all, ["doy"], "left")
-                   .withColumn("pred", F.coalesce("clim_station", "clim_class", "clim_all"))
+                   # Last resort: no training row near that day of year at all (Colorado, early
+                   # January: frozen in every training winter), so use the training average.
+                   .withColumn("pred", F.coalesce("clim_station", "clim_class", "clim_all",
+                                                  F.lit(train.agg(F.avg(TARGET)).first()[0])))
                    .withColumn("model", F.lit("climatology")))
 
     # 4. Linear regression, squared error then Huber loss. Same features and scaling;

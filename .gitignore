@@ -30,3 +30,6 @@ spark-warehouse/
 derby.log
 metastore_db/
 *.log
+
+# Raw Spark logs fetched with results: they name the cluster's hosts and the login.
+results/**/logs/
