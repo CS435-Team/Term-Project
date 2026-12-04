@@ -1,13 +1,14 @@
 # pipeline/
 
-A second, self-contained route from the raw ISMN files to scored forecasts ("mvp"), plus a
-GRU forecaster. It shares only the raw files and `splits/stations.json` with the team
-pipeline in `jobs/` and `scripts/`, and writes to its own folders.
+The streamlined pipeline: a self-contained route from the raw ISMN files to scored forecasts
+(`mvp.sh`; its folders are named `mvp`), plus a GRU forecaster. It shares only the raw files
+and `splits/stations.json` with the initial pipeline in `jobs/` and `scripts/`, and writes to
+its own folders.
 
 ```
 pipeline/
   mvp.sh            launcher: ingest -> preprocess -> baseline -> random_forest (-> evaluate)
-  run.sh            launcher for the team's own scripts, stage by stage
+  run.sh            launcher for the initial pipeline's scripts, stage by stage
   jobs/             the Spark jobs the launchers submit
   rnn/
     setup_env.sh  run.sh  sweep.sh  top.sh      run on a machine with a GPU
@@ -40,7 +41,7 @@ pipeline/mvp.sh REGION all
 - Small tables, timings (`steps.csv`) and logs go to `results/REGION/mvp/` beside the code.
 - `python pipeline/jobs/figures.py results figures/mvp` (laptop, no Spark) writes `timings.csv`
   and the forest grid figures from those tables.
-- `pipeline/run.sh` also takes `WORK_ROOT`: a folder every worker can see, for the team
+- `pipeline/run.sh` also takes `WORK_ROOT`: a folder every worker can see, for the initial
   forest scripts' models. Default: two levels above the code.
 
 Example with everything spelled out:
