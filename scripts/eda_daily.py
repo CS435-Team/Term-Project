@@ -42,10 +42,14 @@ sm = (sm.filter((F.col("station_group") == "train") & (F.col("time_group") == "t
         .cache())
 
 # 2. Seasonal table: for each network and day of year, the 25th / 50th / 75th percentile.
-seasonal = (sm.withColumn("doy", F.dayofyear("date"))
-              .filter(F.col("doy") <= 365)                      # drop 31 Dec in leap years
+# Align month/day to a non-leap reference year; exclude February 29.
+seasonal = (sm.filter(F.date_format("date", "MM-dd") != "02-29")
+              .withColumn("doy", F.dayofyear(F.to_date(
+                  F.concat(F.lit("2001-"), F.date_format("date", "MM-dd"))
+              )))
               .groupBy("network", "doy")
               .agg(F.count("*").alias("n"),
+                   F.countDistinct("station").alias("stations"),
                    F.percentile_approx("sm_mean", [0.25, 0.5, 0.75], 10000).alias("q"))
               .orderBy("network", "doy")
               .collect())
@@ -70,9 +74,9 @@ spark.stop()
 os.makedirs(OUT, exist_ok=True)
 with open(f"{OUT}/seasonal_moisture.csv", "w", newline="") as f:
     w = csv.writer(f)
-    w.writerow(["network", "doy", "n", "p25", "median", "p75"])
+    w.writerow(["network", "doy", "n", "stations", "p25", "median", "p75"])
     for r in seasonal:
-        w.writerow([r.network, r.doy, r.n, *[round(v, 4) for v in r.q]])
+        w.writerow([r.network, r.doy, r.n, r.stations, *[round(v, 4) for v in r.q]])
 with open(f"{OUT}/lag_correlation.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["network", "lag_days", "pairs", "r"])
@@ -110,7 +114,7 @@ for network in ("SNOTEL", "USCRN"):
         known = [v for v in filled if v == v]
         mean = sum(known) / len(known)
         sm7 = smooth([v if v == v else mean for v in filled])
-        return [s if (d in rows and rows[d].n >= 3) else float("nan") for s, d in zip(sm7, doys)]
+        return [s if (d in rows and rows[d].stations >= 3) else float("nan") for s, d in zip(sm7, doys)]
     p25, med, p75 = series(0), series(1), series(2)
     color = NETWORK_COLORS[network]
     ax.fill_between(doys, p25, p75, color=color, alpha=0.18, linewidth=0)

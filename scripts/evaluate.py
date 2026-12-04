@@ -56,10 +56,34 @@ def main():
         preds = part if preds is None else preds.unionByName(part)
 
     # 1. Keep only rows that EVERY model predicted, so no model gets easier days.
-    n_models = preds.select("model").distinct().count()
     keys = ["horizon", "cell", "network", "station", "date"]
-    shared = (preds.groupBy(*keys).agg(F.countDistinct("model").alias("k"))
-              .filter(F.col("k") == n_models).drop("k"))
+    if preds.groupBy(*keys, "model").count().filter(
+        F.col("count") > 1
+    ).limit(1).count():
+        raise ValueError("Duplicate prediction keys for the same model")
+    if preds.filter(
+        F.col("pred").isNull() | F.isnan("pred")
+        | (F.abs(F.col("pred")) == float("inf"))
+        | F.col(TARGET).isNull() | F.isnan(TARGET)
+        | (F.abs(F.col(TARGET)) == float("inf"))
+    ).limit(1).count():
+        raise ValueError("Missing or nonfinite predictions/targets")
+    if preds.groupBy(*keys).agg(
+        F.countDistinct(TARGET).alias("targets")
+    ).filter(F.col("targets") != 1).limit(1).count():
+        raise ValueError("Models disagree on the target for a prediction key")
+
+    # Require the models available at each horizon, not across all horizons.
+    expected = preds.groupBy("horizon").agg(
+        F.countDistinct("model").alias("expected_models")
+    )
+    shared = (preds.groupBy(*keys)
+              .agg(F.countDistinct("model").alias("k"))
+              .join(expected, "horizon")
+              .filter(F.col("k") == F.col("expected_models"))
+              .select(*keys))
+    if not shared.limit(1).count():
+        raise ValueError("No shared prediction rows remain")
     preds = preds.join(shared, keys).withColumn("err", F.col("pred") - F.col(TARGET)).cache()
 
     # 2. One small table per station: error sums. Everything below is built from it,
