@@ -1,4 +1,4 @@
-"""Issue #9: four simple baselines, scored on validation, with predictions saved for #11.
+"""Issue #9: three simple baselines, scored on validation, with predictions saved for #11.
 
 Reads the features table from jobs/build_features.py (Lena, #6): Parquet partitioned by
 station_group (train / val / test) and time_group (train / test).
@@ -9,28 +9,16 @@ station_group (train / val / test) and time_group (train / test).
                 its climate class (Koppen letter), since it has no history of its own.
   linear      : Spark MLlib LinearRegression on standardized features. A small grid of
                 regularization settings is tried; the one with the lowest validation MAE wins.
-  huber       : the same linear model fitted with Huber loss instead of squared error:
-                    r^2 / 2                               if |r| <= epsilon * s
-                    epsilon * s * (|r| - epsilon * s / 2) otherwise
-                r = the miss on one row, s = a scale Spark fits along with the model.
-                Small misses count squared, large ones only in proportion, so the rare big
-                jump (rain, snowmelt) pulls the line less and it follows the ordinary day.
-                That is closer to what MAE scores. A small grid is tried, picked the same way.
 
-All four are scored on the SAME rows (fill_ok, every linear input present), so the
+All three are scored on the SAME rows (fill_ok, every linear input present), so the
 comparison is fair.
 
 Run on albany from the repo folder:
     python scripts/baselines.py FEATURES_DIR results/h1 --horizon 1
-On a cluster the CSVs must go to a normal folder and the predictions to HDFS:
-    spark-submit scripts/baselines.py FEATURES_DIR results/h1 --horizon 1 \
-        --predictions-dir hdfs:///.../baselines_predictions_h1
 Writes:
     results/h1/val_metrics.csv     one row per model: n, MAE, RMSE, R2 on validation
     results/h1/linear_grid.csv     validation MAE for every linear setting tried
-    results/h1/huber_grid.csv      the same for Huber, with the iterations each fit took
-    results/h1/predictions/        every model's prediction for val and test rows (#11 reads this);
-                                   --predictions-dir puts it somewhere else
+    results/h1/predictions/        every model's prediction for val and test rows (#11 reads this)
 """
 import argparse
 import csv
@@ -46,11 +34,6 @@ LINEAR_FEATURES = ["sm_mean_lag1", "sm_mean_lag3_fill", "sm_mean_lag7_fill",
                    "doy_sin", "doy_cos", "latitude", "longitude", "elevation"]
 WINDOW_DAYS = 7                                  # climatology averages +-7 days of the year
 GRID = [(0.0, 0.0), (1e-4, 0.0), (1e-4, 0.5), (1e-3, 0.0), (1e-3, 0.5)]   # (regParam, elasticNet)
-# (regParam, epsilon). Spark's Huber takes L2 regularization only, so there is no elasticNet.
-# epsilon must stay above 1; 1.35 is Spark's default, smaller leans further toward absolute error.
-HUBER_GRID = [(0.0, 1.35), (1e-4, 1.35), (1e-3, 1.35), (0.0, 1.1)]
-LINEAR_MAX_ITER = 100
-HUBER_MAX_ITER = 200                             # no closed form: L-BFGS, one pass over train per step
 KEEP = ["network", "station", "date", "season", "climate_kg",
         "station_group", "time_group", TARGET]
 
@@ -64,41 +47,6 @@ def cell_of():
              .when((sg == "test") & (tg == "train"), "T2_new_stations")
              .when((sg == "test") & (tg == "test"), "T3_both")
              .otherwise(None))
-
-
-def fit_best(name, train, val, settings):
-    """Fit one model per setting; keep the one with the lowest MAE on validation.
-
-    settings : list of dicts of LinearRegression parameters (regParam, loss, ...).
-    Every fit is assemble features -> standardize them -> regression, with the scaling
-    learned from the training rows only.
-    Returns (best fitted pipeline, its setting, one (setting, val MAE, iterations) per fit).
-    """
-    tried, best = [], None
-    for params in settings:
-        pipe = Pipeline(stages=[
-            VectorAssembler(inputCols=LINEAR_FEATURES, outputCol="raw"),
-            StandardScaler(inputCol="raw", outputCol="features", withMean=True, withStd=True),
-            LinearRegression(featuresCol="features", labelCol=TARGET, predictionCol="pred", **params)])
-        model = pipe.fit(train)
-        mae = (model.transform(val)
-               .agg(F.avg(F.abs(F.col("pred") - F.col(TARGET)))).first()[0])
-        iterations = model.stages[-1].summary.totalIterations
-        tried.append((params, mae, iterations))
-        shown = " ".join(f"{k}={v}" for k, v in params.items() if k not in ("loss", "maxIter"))
-        print(f"  {name} {shown}: val MAE {mae:.5f}  ({iterations} iterations)")
-        if best is None or mae < best[0]:
-            best = (mae, model, params)
-    return best[1], best[2], tried
-
-
-def write_grid(path, columns, tried, chosen):
-    """One row per setting tried. `columns` are the parameter names to show."""
-    with open(path, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow([*columns, "val_mae", "iterations", "chosen"])
-        for params, mae, iterations in tried:
-            w.writerow([*(params[c] for c in columns), f"{mae:.5f}", iterations, int(params == chosen)])
 
 
 def scores(pred_df):
@@ -119,10 +67,7 @@ def main():
     ap.add_argument("features_dir")
     ap.add_argument("out_dir")
     ap.add_argument("--horizon", type=int, default=1, help="1, 3 or 7: only used as a label")
-    ap.add_argument("--predictions-dir", default=None,
-                    help="NEW folder for the predictions Parquet (default: OUT_DIR/predictions)")
     args = ap.parse_args()
-    predictions_dir = args.predictions_dir or f"{args.out_dir}/predictions"
 
     spark = SparkSession.builder.appName(f"baselines-h{args.horizon}").getOrCreate()
     spark.conf.set("spark.sql.session.timeZone", "UTC")
@@ -155,25 +100,34 @@ def main():
                    .withColumn("pred", F.coalesce("clim_station", "clim_class", "clim_all"))
                    .withColumn("model", F.lit("climatology")))
 
-    # 4. Linear regression, squared error then Huber loss. Same features and scaling;
-    #    each tries its grid and keeps the setting with the lowest MAE on validation.
-    val = evalrows.filter(F.col("cell") == "val").cache()
-    linear_model, linear_best, linear_tried = fit_best("linear", train, val, [
-        dict(regParam=reg, elasticNetParam=enet, maxIter=LINEAR_MAX_ITER) for reg, enet in GRID])
-    huber_model, huber_best, huber_tried = fit_best("huber", train, val, [
-        dict(loss="huber", regParam=reg, epsilon=eps, maxIter=HUBER_MAX_ITER) for reg, eps in HUBER_GRID])
-    linear = linear_model.transform(evalrows).withColumn("model", F.lit("linear"))
-    huber = huber_model.transform(evalrows).withColumn("model", F.lit("huber"))
+    # 4. Linear regression: assemble features -> scale them -> fit. Try each setting,
+    #    keep the one with the lowest MAE on validation.
+    val = evalrows.filter(F.col("cell") == "val")
+    grid_rows, best = [], None
+    for reg, enet in GRID:
+        pipe = Pipeline(stages=[
+            VectorAssembler(inputCols=LINEAR_FEATURES, outputCol="raw"),
+            StandardScaler(inputCol="raw", outputCol="features", withMean=True, withStd=True),
+            LinearRegression(featuresCol="features", labelCol=TARGET, predictionCol="pred",
+                             regParam=reg, elasticNetParam=enet, maxIter=100)])
+        model = pipe.fit(train)
+        mae = (model.transform(val)
+               .agg(F.avg(F.abs(F.col("pred") - F.col(TARGET)))).first()[0])
+        grid_rows.append((reg, enet, mae))
+        print(f"  linear regParam={reg} elasticNet={enet}: val MAE {mae:.5f}")
+        if best is None or mae < best[0]:
+            best = (mae, model, reg, enet)
+    linear = best[1].transform(evalrows).withColumn("model", F.lit("linear"))
 
     # 5. Put all predictions in one table, same columns, and save it for #11.
     cols = KEEP + ["cell", "model", "pred"]
     preds = (persistence.select(*cols).unionByName(climatology.select(*cols))
-             .unionByName(linear.select(*cols)).unionByName(huber.select(*cols))
+             .unionByName(linear.select(*cols))
              .withColumn("horizon", F.lit(args.horizon)))
-    preds.write.mode("errorifexists").partitionBy("model").parquet(predictions_dir)
+    preds.write.mode("errorifexists").partitionBy("model").parquet(f"{args.out_dir}/predictions")
 
     # 6. Validation table for the report.
-    saved = spark.read.parquet(predictions_dir)
+    saved = spark.read.parquet(f"{args.out_dir}/predictions")
     os.makedirs(args.out_dir, exist_ok=True)
     with open(f"{args.out_dir}/val_metrics.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -181,8 +135,11 @@ def main():
         for name, n, mae, rmse, r2 in sorted(scores(saved.filter(F.col("cell") == "val")), key=lambda r: r[2]):
             w.writerow([args.horizon, name, n, f"{mae:.5f}", f"{rmse:.5f}", f"{r2:.4f}"])
             print(f"{name:<12} n={n:<8} MAE={mae:.5f} RMSE={rmse:.5f} R2={r2:.4f}")
-    write_grid(f"{args.out_dir}/linear_grid.csv", ["regParam", "elasticNetParam"], linear_tried, linear_best)
-    write_grid(f"{args.out_dir}/huber_grid.csv", ["regParam", "epsilon"], huber_tried, huber_best)
+    with open(f"{args.out_dir}/linear_grid.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["regParam", "elasticNetParam", "val_mae", "chosen"])
+        for reg, enet, mae in grid_rows:
+            w.writerow([reg, enet, f"{mae:.5f}", int((reg, enet) == best[2:])])
     spark.stop()
 
 
