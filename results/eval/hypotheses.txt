@@ -1,6 +1,12 @@
-RQ1: does linear beat persistence (lower MAE)? Supported if the skill interval is above 0.
-  1-day, T1_future: skill 0.091 [0.083, 0.099] -> SUPPORTED
-  1-day, T2_new_stations: skill 0.073 [0.047, 0.098] -> SUPPORTED
-  1-day, T3_both: skill 0.027 [-0.020, 0.061] -> NOT SUPPORTED (no clear difference)
+RQ1: does huber beat persistence (lower MAE)? Supported if the skill interval is above 0.
+  1-day, T1_future: skill 0.118 [0.109, 0.126] -> SUPPORTED
+  1-day, T2_new_stations: skill 0.149 [0.123, 0.173] -> SUPPORTED
+  1-day, T3_both: skill 0.070 [0.016, 0.109] -> SUPPORTED
+  3-day, T1_future: skill 0.086 [0.077, 0.095] -> SUPPORTED
+  3-day, T2_new_stations: skill 0.119 [0.090, 0.141] -> SUPPORTED
+  3-day, T3_both: skill 0.031 [-0.036, 0.074] -> NOT SUPPORTED (no clear difference)
+  7-day, T1_future: skill 0.041 [0.031, 0.050] -> SUPPORTED
+  7-day, T2_new_stations: skill 0.097 [0.071, 0.118] -> SUPPORTED
+  7-day, T3_both: skill 0.004 [-0.061, 0.049] -> NOT SUPPORTED (no clear difference)
 
 RQ2 (scaling) comes from the runtime measurements in #13, not from this script.
