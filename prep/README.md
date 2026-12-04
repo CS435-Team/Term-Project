@@ -16,9 +16,9 @@ Turns the raw ISMN archive into Parquet tables and a model-ready feature table.
 | 1 | Build + scope the sensor-file manifest | laptop | `build_manifest.py` | manifest csv + station list |
 | 2 | Upload raw files (gzipped) + manifest to HDFS | laptop, then cluster | not written yet | HDFS `<region>/raw/`, `<region>/manifest/` |
 | 3 | Job A: parse rows, join manifest, year window | laptop (local mode) or cluster | `../jobs/parse_hourly.py` | `hourly/variable=/year=`, `rejects/` |
-| 4 | Job B: good rows, daily stats, coverage rule, pivot | same | `../jobs/daily_aggregate.py` | `daily/year=` |
-| 5 | Job C: lags, calendar, static columns, station split | same | `../jobs/build_features.py` | `features/split=train\|val\|test` |
-| 6 | Job D: persistence + linear baselines, random forest | same | `../jobs/train_rf.py` | `metrics.csv`, `importances.csv`, `params.csv` |
+| 4 | Job B: good rows, frozen hours out, daily stats, 20-hour rule, pivot | Connor (#5) | `clean_daily_spark.py --sensor-policy concatenate` | `daily_wide/year=` |
+| 5 | Job C: lags, calendar, static columns, team split labels | cluster | `../jobs/build_features.py` | `features/station_group=/time_group=` |
+| 6 | Job D: persistence + linear baseline (random forest: team, not in this folder yet) | cluster | `../jobs/train_linear.py` | `metrics.csv`, `coefficients.csv`, `imputation.csv`, `params.csv` |
 | – | Local audit of missing data and quality flags (working script) | laptop | `data_audit.py` | six CSVs for the report |
 
 Jobs A–D are skeletons. Each region gets one self-contained root holding

@@ -17,7 +17,7 @@ Four Corners (CO, UT, NM, AZ): 219 SNOTEL + 14 USCRN stations, 2016-12-01 to 202
 
 - Hours missing are against the whole 10-year window. Soil rows cover all depths.
 - 2 SNOTEL stations have no sensor near 5 cm, the target depth.
-- \* mm is the ISMN convention. Not yet checked against the data (TODO at `jobs/daily_aggregate.py:57`).
+- \* mm is the ISMN convention. Not yet checked against the data.
 
 ## 2. Fixed per station
 
@@ -36,7 +36,7 @@ Four Corners (CO, UT, NM, AZ): 219 SNOTEL + 14 USCRN stations, 2016-12-01 to 202
 
 ## 3. Model inputs
 
-Built in `jobs/build_features.py` on 2026-12-03. Written and compiles; **not run yet** (needs `daily_wide/` from #5).
+Built in `jobs/build_features.py` on 2026-12-03. Written and compiles; **not run yet**. The daily table from #5 arrived 2026-12-03 and still has to be copied to our HDFS.
 One features table per horizon `H` = 1, 3 or 7 days ahead. Row `d` is the day predicted; the newest day a feature may use is `d − H`.
 
 | Feature | Unit | SNOTEL | USCRN | Status | Note |
@@ -70,18 +70,19 @@ Columns in the table that are not model inputs:
 | `fill_ok` | filled lags 3 and 7 both present: the fill model's rows |
 
 - Status: built = in the code as described; proposed = in the code, the choice not signed off; open = a choice still to make.
-- Rows written: target and a real lag 1 present, soil not frozen. Dropped rows are counted and printed.
+- Rows written: target and a real lag 1 present. Dropped rows are counted and printed.
 - No same-day leak: every daily column except the keys and the target is dropped before writing.
 - Experiments that use these columns: `doc/design.md`, "Lag experiments". Row counts per rule: `prep/NOTES.md` section 11.
 
 Open items:
 - `network` as a feature: the issue asks for a network indicator; the team said network is never a feature. Needs a team call.
-- `jobs/train_rf.py` now reads these columns: persistence and a linear baseline are written; the forest is not. Soil temp, air temp and static numbers are filled with the training median there.
+- Training reads these columns through `jobs/model_common.py`. `jobs/train_linear.py` (persistence + linear baseline) is written; `jobs/train_rf.py` (forest) is not. Soil temp, air temp and static numbers are filled with the training median in the linear job.
 - Splits are the team's (#8), applied by `scripts/splits.py`. No split is decided in the features job.
 - Indicators are per row: a USCRN row with a gap in its rain week gets `has_precip` = 0.
 - Static attributes come from the ingest folder (`station_locations/`, `station_metadata/`), not a csv.
-- Upstream: the daily table is `daily_wide/` from Connor's `clean_daily_spark.py` (#5, branch `connor-daily-cleaning`, not merged). It is only written with `--sensor-policy mean`; his two runs so far used `separate`, so it does not exist yet.
-- Frozen soil is already removed hour by hour in #5, and soil readings without a usable soil temperature are dropped there. The daily frozen filter here is then a no-op kept as a guard.
+- Upstream: the daily table is `daily_wide/` from Connor's `clean_daily_spark.py` (#5, branch `connor-daily-cleaning`, not merged). His final runs (2026-12-03, Colorado and Southwest) used `--sensor-policy concatenate`: replacement sensors joined end to end, overlapping hours rejected.
+- Southwest `daily_wide/`: 805,107 station-days, 359,351 with soil moisture, 231 stations with moisture. Weather-only days stay in as rows with a null `sm_mean`.
+- Frozen soil is already removed hour by hour in #5, and soil readings without a usable soil temperature are dropped there. The features job no longer filters on frozen soil itself.
 
 ## 4. Raw hourly table
 

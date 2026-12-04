@@ -428,6 +428,9 @@ Proposed HDFS layout (not final):
 Code: `jobs/build_features.py`, `add_lags` and `add_indicators`. Written, compiles, **not run yet** (no daily table until #5).
 Experiment grid and notation: `doc/design.md`, "Lag experiments".
 Row counts below are Four Corners, replayed from `report/data/cluster/four_corners/station_good_runs.csv`. They are upper bounds: a good day there is 20+ good hours of 5 cm soil moisture, before the frozen filter.
+- Actual, from Connor's #5 run summary (2026-12-03): 359,351 soil moisture station-days (audit: 362,061, so 0.7% lower). Scale the tables below by about 0.993.
+- `daily_wide/` has 805,107 rows; about 45% carry `sm_mean`. The rest are weather-only days, dropped after the lags are built and counted as `dropped_no_target_rows`.
+- 231 of 233 stations have moisture (217 SNOTEL, 14 USCRN). BlackMesa and LynxPass have none at 5 cm, so the usable split is 161/35/35.
 
 ### Decisions
 
@@ -447,11 +450,11 @@ Row counts below are Four Corners, replayed from `report/data/cluster/four_corne
 | Climate class version | Köppen-Geiger 2017 (`CLIMATE_SOURCE`) | my choice: newer, finer grid |
 | Land cover year | ESA CCI 2010 (`LANDCOVER_SOURCE`) | my choice: closest to the data window |
 | Station table | read from the ingest folder: `station_locations/` + `station_metadata/` | my choice: no csv with soil texture exists |
-| Frozen days | already removed hourly in #5; the daily filter here is a guard that should drop nothing | changed 2026-12-03 |
+| Frozen days | removed hourly in #5; the daily filter and `--keep-frozen` were removed from `build_features.py` | changed 2026-12-03 |
 | Same-day columns | every daily column except keys and target is dropped before writing | decided (issue criterion) |
 | Split | team split (#8): `station_group` and `time_group` from `scripts/splits.py`, labelled by the predicted day; gap rows dropped; `check_no_leak` run before writing | changed 2026-12-03, replaces the hash split |
-| Daily input | `daily_wide/` from `clean_daily_spark.py --sensor-policy mean` (#5, Connor) | needs a rerun of #5 with that option |
-| Baselines | `jobs/train_rf.py`: persistence + linear regression on Δ_H, numeric features, training-median fill for soil temp, air temp and static numbers | written, not run |
+| Daily input | `daily_wide/` from `clean_daily_spark.py --sensor-policy concatenate` (#5, Connor) | received 2026-12-03 as `task5-southwest-20261203T235510532993Z.tar.gz`; not yet on our HDFS |
+| Baselines | `jobs/train_linear.py` (shared rows and metrics in `jobs/model_common.py`): persistence + linear regression on Δ_H, numeric features, training-median fill for soil temp, air temp and static numbers | written, not run |
 | Horizon | `--horizon` 1, 3 or 7; one features table per horizon | decided |
 | Target | store `sm_mean`; train on `Δ_H = sm_mean − sm_mean_lag1` | proposed |
 
@@ -500,6 +503,6 @@ Fill reach, `H = 1`, share of the 325,360 rows with target + lag 1:
 
 ### Watch for
 - Sensor swaps: a lag across a swap carries a step (median 0.043 m³/m³), a fake change.
-- `drop_frozen` runs before the lags, so frozen days are gaps. Intended.
+- Frozen hours are removed in #5 before the daily mean, so frozen days are gaps in the lags. Intended.
 - Same-day columns (`sm_min`, `sm_max`, `sm_n`, same-day `ts`, `ta`) must not reach the model. Not handled yet.
 - pandas check: `shift(k)` agrees only after `asfreq("D")`.

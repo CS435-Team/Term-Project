@@ -1,13 +1,15 @@
 """Job C (stage 5): daily table -> model-ready features with the team split labels.
 
-Runs on the Spark cluster, or in local mode (Colorado first).
+Runs on the Spark cluster.
 
 Input
 -----
 DAILY_DIR : the daily_wide/ Parquet from clean_daily_spark.py (task #5, run with
-            --sensor-policy mean): one row per network, station, date, with
-            sm_mean, ts_mean, ta_mean, p_sum, sd_mean, sweq_mean and more.
+            --sensor-policy concatenate): one row per network, station, date,
+            with sm_mean, ts_mean, ta_mean, p_sum, sd_mean, sweq_mean and more.
             Frozen hours are already removed there, hour by hour.
+            About half its rows are weather-only days with a null sm_mean;
+            they feed the weather lags and are dropped once the lags exist.
 STATIONS  : the ingest output folder (task #4). Two tables are read from it:
             station_locations/  network, station, lat, lon, elev
             station_metadata/   long form, one row per station and quantity
@@ -50,16 +52,28 @@ row-offset lag() would silently reach further back. See add_lags().
 Shuffle cost: one shuffle that groups rows by station (a few million rows),
 plus a broadcast join with the station table (about a thousand rows).
 
+Report (--report-dir, a normal folder on the driver's disk)
+-----------------------------------------------------------
+counts.csv          rows and stations at each step, rows dropped and why, per split
+rows_by_season.csv  network, season, split: rows, strict_ok, fill_ok, has_precip, has_snow
+null_rates.csv      network, column: share of written rows that are null
+fill_age.csv        network, lag, age: how often a filled lag was exact or borrowed
+run_info.json       settings, Spark version, master, seconds
+The same counts are always printed.
+
 Usage:
     spark-submit jobs/build_features.py DAILY_DIR STATIONS OUT_DIR
-        [--keep-frozen] [--horizon 1]
+        [--horizon 1] [--report-dir DIR]
 """
 from __future__ import annotations
 
 import argparse
+import csv
+import json
 import math
 import sys
 from pathlib import Path
+from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -89,14 +103,17 @@ SOIL_LAYER_M = (0.0, 0.3)                          # the layer holding the 5 cm 
 CLIMATE_SOURCE = "koeppen_geiger_2017"
 LANDCOVER_SOURCE = "CCI_landcover_2010"
 SEASONS = {"DJF": (12, 1, 2), "MAM": (3, 4, 5), "JJA": (6, 7, 8), "SON": (9, 10, 11)}
-FROZEN_BELOW_C = 0.0                               # proposal: drop soil temp < 0 C
 
 REPO_ROOT = Path(__file__).resolve().parents[1]     # holds scripts/ and splits/
 SPLIT_STATIONS = REPO_ROOT / "splits" / "stations.json"
 SPLIT_COLUMNS = ("station_group", "time_group")
 
+# Columns this job reads from daily_wide/.
+DAILY_COLUMNS = KEYS + tuple(POINT_LAGS) + (PRECIP,)
+
 STATIC_COLUMNS = ("latitude", "longitude", "elevation", "climate_kg", "landcover",
                   "clay_fraction", "sand_fraction", "silt_fraction")
+FLAGS = ("strict_ok", "fill_ok", "has_precip", "has_snow")   # counted in the report
 
 
 def build_spark(app_name: str = "ismn-build-features") -> SparkSession:
@@ -107,8 +124,16 @@ def build_spark(app_name: str = "ismn-build-features") -> SparkSession:
 
 
 def load_daily(spark: SparkSession, daily_dir: str) -> DataFrame:
-    """Read the daily table."""
-    return spark.read.parquet(daily_dir)
+    """Read the daily table, and stop early if it is not daily_wide/.
+
+    The same task #5 output folder also holds daily_by_station/ (long form),
+    which has none of these columns.
+    """
+    daily = spark.read.parquet(daily_dir)
+    missing = sorted(set(DAILY_COLUMNS) - set(daily.columns))
+    if missing:
+        raise ValueError(f"{daily_dir} is not a daily_wide/ table: missing {missing}")
+    return daily
 
 
 def check_one_row_per_day(daily: DataFrame) -> None:
@@ -158,21 +183,6 @@ def load_stations(spark: SparkSession, stations_path: str) -> DataFrame:
     return locations.join(static, keys, "left").select(*keys, *STATIC_COLUMNS)
 
 
-def drop_frozen(daily: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """Split into (thawed, frozen): frozen means ts_mean < FROZEN_BELOW_C.
-
-    Notes
-    -----
-    - Decide what to do when ts_mean is null (no soil temperature sensor):
-      keep the row, or drop it. Keeping is the default assumption here.
-    - Do this BEFORE the lags, or decide deliberately: a lag that points at a
-      frozen day will then be null.
-    """
-    # A null ts_mean (no soil temperature that day) counts as not frozen.
-    frozen = F.coalesce(F.col("ts_mean") < FROZEN_BELOW_C, F.lit(False))
-    return daily.filter(~frozen), daily.filter(frozen)
-
-
 def add_calendar(daily: DataFrame) -> DataFrame:
     """Add month, season, and day-of-year as a point on a circle.
 
@@ -211,16 +221,9 @@ def add_lags(daily: DataFrame, horizon: int = 1) -> DataFrame:
     Needs one row per (network, station, date). All windows share one
     partitioning and ordering, so this is one shuffle and one sort.
 
-    Notes
-    -----
-    - Use calendar days. One way: day_number = datediff(date, some fixed
-      date), then a window partitioned by (network, station), ordered by
-      day_number, with rangeBetween(-k, -k). A missing day then gives null.
-    - The other way: self-join on (network, station, date + k). Same answer,
-      one join per lag instead of one window.
-    - Worked example, k = 1, station has days 1, 2, 4 (day 3 was dropped):
-          day 2 -> lag1 = day 1's value
-          day 4 -> lag1 = null   (row-offset lag() would wrongly give day 2)
+    Worked example, horizon 1, k = 1, station has days 1, 2, 4 (day 3 missing):
+        day 2 -> lag1 = day 1's value
+        day 4 -> lag1 = null   (a row-offset lag() would wrongly give day 2)
     """
     shift = horizon - 1
     day = F.datediff(F.col("date"), F.to_date(F.lit(EPOCH)))
@@ -313,14 +316,13 @@ def assign_split(features: DataFrame) -> DataFrame:
     return _team_splits().add_split_labels(features, "date", str(SPLIT_STATIONS))
 
 
-def drop_gap(features: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """Split into (kept, gap): gap rows predict 2025-12-25 to 12-31."""
-    gap = F.col("time_group") == "gap"
-    return features.filter(~gap), features.filter(gap)
+def drop_gap(features: DataFrame) -> DataFrame:
+    """Drop the gap rows: those predicting 2025-12-25 to 12-31."""
+    return features.filter(F.col("time_group") != "gap")
 
 
-def drop_incomplete(features: DataFrame, required: tuple[str, ...]) -> tuple[DataFrame, DataFrame]:
-    """Split into (complete, incomplete): incomplete has a null in `required`.
+def drop_incomplete(features: DataFrame, required: tuple[str, ...]) -> DataFrame:
+    """Drop rows with a null in `required`.
 
     `required` is TARGET and its lag 1. Lags 3 and 7 are not required here:
     strict_ok marks the rows that have them exactly, and the _fill columns
@@ -329,7 +331,7 @@ def drop_incomplete(features: DataFrame, required: tuple[str, ...]) -> tuple[Dat
     complete = F.lit(True)
     for column in required:
         complete = complete & F.col(column).isNotNull()
-    return features.filter(complete), features.filter(~complete)
+    return features.filter(complete)
 
 
 def drop_same_day(features: DataFrame, daily_columns: list[str]) -> DataFrame:
@@ -348,7 +350,12 @@ def write_features(features: DataFrame, out_dir: str) -> None:
     features.write.mode("errorifexists").partitionBy(*SPLIT_COLUMNS).parquet(out_dir)
 
 
-def report_counts(daily: DataFrame, thawed: DataFrame, labelled: DataFrame,
+def _ones(column: str):
+    """How many rows have the flag set."""
+    return F.sum(F.col(column).cast("int")).alias(column)
+
+
+def report_counts(daily: DataFrame, labelled: DataFrame,
                   complete: DataFrame) -> dict[str, int]:
     """Print rows and stations at each step, and rows and stations per split.
 
@@ -367,34 +374,81 @@ def report_counts(daily: DataFrame, thawed: DataFrame, labelled: DataFrame,
         print(f"{name:<22}{row['rows']:>12,} rows {row['stations']:>6,} stations")
 
     size("daily", daily)
-    size("thawed", thawed)
+    # daily_wide/ keeps weather-only days, so "no target" is the large drop.
+    size("with target", daily.filter(F.col(TARGET).isNotNull()))
     size("with target and lag 1", labelled)
     size("written", complete)
-    counts["dropped_frozen_rows"] = counts["daily_rows"] - counts["thawed_rows"]
-    counts["dropped_incomplete_rows"] = (counts["thawed_rows"]
-                                         - counts["with target and lag 1_rows"])
+    counts["dropped_no_target_rows"] = counts["daily_rows"] - counts["with target_rows"]
+    counts["dropped_no_lag1_rows"] = (counts["with target_rows"]
+                                      - counts["with target and lag 1_rows"])
     counts["dropped_gap_rows"] = counts["with target and lag 1_rows"] - counts["written_rows"]
-    print(f"dropped as frozen      {counts['dropped_frozen_rows']:>12,} rows")
-    print(f"dropped, no target or lag 1 {counts['dropped_incomplete_rows']:>7,} rows")
+    print(f"dropped, no target     {counts['dropped_no_target_rows']:>12,} rows")
+    print(f"dropped, no lag 1      {counts['dropped_no_lag1_rows']:>12,} rows")
     print(f"dropped, in the gap    {counts['dropped_gap_rows']:>12,} rows")
 
-    def ones(column: str):
-        return F.sum(F.col(column).cast("int")).alias(column)
-
-    flags = ("strict_ok", "fill_ok", "has_precip", "has_snow")
     per_split = (complete.groupBy(*SPLIT_COLUMNS)
                  .agg(F.count(F.lit(1)).alias("rows"),
                       F.countDistinct("network", "station").alias("stations"),
-                      *[ones(c) for c in flags])
+                      *[_ones(c) for c in FLAGS])
                  .orderBy(*SPLIT_COLUMNS).collect())
     for row in per_split:
         name = f"{row['station_group']}/{row['time_group']}"
         print(f"stations={row['station_group']:<6}time={row['time_group']:<6}"
               f"{row['rows']:>12,} rows {row['stations']:>6,} stations  "
-              + "  ".join(f"{c}={row[c]:,}" for c in flags))
-        for c in ("rows", "stations") + flags:
+              + "  ".join(f"{c}={row[c]:,}" for c in FLAGS))
+        for c in ("rows", "stations") + FLAGS:
             counts[f"{name}_{c}"] = row[c]
     return counts
+
+
+def quality_tables(complete: DataFrame) -> dict[str, tuple[list[str], list[dict]]]:
+    """Small tables describing the written rows: file name -> (columns, rows).
+
+    Three aggregations over the cached table; each result is a few hundred rows.
+    """
+    flags = list(FLAGS)
+    season_keys = ["network", "season", *SPLIT_COLUMNS]
+    by_season = [r.asDict() for r in complete.groupBy(*season_keys)
+                 .agg(F.count(F.lit(1)).alias("rows"), *[_ones(c) for c in flags])
+                 .orderBy(*season_keys).collect()]
+
+    checked = [c for c in complete.columns if c not in KEYS + SPLIT_COLUMNS]
+    null_rates = []
+    for r in (complete.groupBy("network")
+              .agg(F.count(F.lit(1)).alias("rows"),
+                   *[F.sum(F.col(c).isNull().cast("int")).alias(c) for c in checked])
+              .orderBy("network").collect()):
+        for c in checked:
+            null_rates.append({"network": r["network"], "column": c, "rows": r["rows"],
+                               "nulls": r[c], "null_share": r[c] / r["rows"]})
+
+    fill_age = []
+    for k in FILL_REACH:
+        age = f"{TARGET}_lag{k}_age"
+        for r in complete.groupBy("network", age).count().orderBy("network", age).collect():
+            fill_age.append({"network": r["network"], "lag": k, "age": r[age],
+                             "rows": r["count"]})
+
+    return {
+        "rows_by_season.csv": (season_keys + ["rows"] + flags, by_season),
+        "null_rates.csv": (["network", "column", "rows", "nulls", "null_share"], null_rates),
+        "fill_age.csv": (["network", "lag", "age", "rows"], fill_age),
+    }
+
+
+def write_report(report_dir: str, counts: dict[str, int],
+                 tables: dict[str, tuple[list[str], list[dict]]], info: dict) -> None:
+    """Write the report files of the module docstring to a local folder."""
+    out = Path(report_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    tables = dict(tables, **{"counts.csv": (["name", "value"],
+                                            [{"name": k, "value": v} for k, v in counts.items()])})
+    for name, (columns, rows) in tables.items():
+        with (out / name).open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(rows)
+    (out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -403,32 +457,38 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("stations", help="Ingest output folder holding station_locations/ "
                         "and station_metadata/.")
     parser.add_argument("out_dir", help="Features Parquet output directory.")
-    parser.add_argument("--keep-frozen", action="store_true",
-                        help="Do not drop days with soil temperature below 0 C.")
     parser.add_argument("--horizon", type=int, default=1, choices=(1, 3, 7),
                         help="Days ahead being predicted.")
+    parser.add_argument("--report-dir", default=None,
+                        help="Local folder for counts.csv, null_rates.csv and the other "
+                             "report tables.")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    started = perf_counter()
     spark = build_spark()
 
     daily = load_daily(spark, args.daily_dir)
     check_one_row_per_day(daily)
-    thawed = daily if args.keep_frozen else drop_frozen(daily)[0]
-    features = add_indicators(add_lags(add_calendar(thawed), args.horizon))
+    features = add_indicators(add_lags(add_calendar(daily), args.horizon))
     features = add_static(features, load_stations(spark, args.stations))
     features = assign_split(features)
-    required = (TARGET, f"{TARGET}_lag1")
-    labelled, _incomplete = drop_incomplete(features, required)
+    labelled = drop_incomplete(features, (TARGET, f"{TARGET}_lag1"))
     # Small table, used several times: leak check, write, counts.
     labelled = drop_same_day(labelled, daily.columns).cache()
-    complete, _gap = drop_gap(labelled)
+    complete = drop_gap(labelled)
     _team_splits().check_no_leak(complete, "date")   # also stops on an unknown station
 
     write_features(complete, args.out_dir)
-    report_counts(daily, thawed, labelled, complete)
+    counts = report_counts(daily, labelled, complete)
+    if args.report_dir:
+        info = dict(vars(args), fill_reach=FILL_REACH, soil_layer_m=SOIL_LAYER_M,
+                    climate_source=CLIMATE_SOURCE, landcover_source=LANDCOVER_SOURCE,
+                    spark_version=spark.version, master=spark.sparkContext.master,
+                    seconds=round(perf_counter() - started, 1))
+        write_report(args.report_dir, counts, quality_tables(complete), info)
     spark.stop()
     return 0
 
