@@ -46,6 +46,96 @@ MAE, RMSE, R² and bias:
 - For the report: say which metric the model was tuned for. On MAE it is the best model here; on RMSE at 7 days the Huber-loss GRU is better.
 - Tables: `results/colorado/gru_tuned/`. Figures: `figures/gru/colorado_tuned/`.
 
+## Final comparison on shared rows (scored on Spark)
+
+`MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate`: `scripts/evaluate.py` over baselines, forest and tuned GRU, only rows every model predicted. Tables in `results/<region>/mvp/eval/`, figures in `figures/mvp/<region>/eval/`. Scoring took 43 s (Colorado) and 31 s (Four Corners).
+
+Skill vs persistence (% lower MAE), 95% interval from resampling stations. Known stations in 2026:
+
+| Model | CO 1 d | CO 3 d | CO 7 d | FC 1 d | FC 3 d | FC 7 d |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| linear | 9.9 | 4.6 | 3.6 | 9.2 | 6.0 | 4.3 |
+| Huber | 13.2 | 9.5 | 6.9 | 11.7 | 8.6 | 4.2 |
+| random forest | 9.1 | 4.7 | 3.4 | 10.8 | 8.5 | 6.4 |
+| GRU (tuned) | 25.8 [23.4, 28.2] | 18.6 [15.7, 21.6] | 10.6 [8.5, 12.7] | 30.4 [29.1, 31.7] | 22.6 [21.3, 23.8] | 11.1 [9.8, 12.4] |
+
+New stations in 2026:
+
+| Model | CO 1 d | CO 3 d | CO 7 d | FC 1 d | FC 3 d | FC 7 d |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| linear | −1.1 | −6.9 | −8.8 | 3.2 | −1.7 | −2.5 |
+| Huber | 1.4 | −3.1 | −4.7 | 7.0 | 3.2 | 0.6 |
+| random forest | 0.7 | −8.7 | −14.3 | 5.8 | 1.2 | −0.4 |
+| GRU (tuned) | 30.0 [22.6, 34.4] | 21.8 [14.1, 27.4] | 8.9 [−20.0, 19.3] | 29.9 [22.5, 34.9] | 22.7 [18.4, 25.9] | 12.8 [7.8, 16.4] |
+
+MAE / RMSE / R², known stations in 2026:
+
+| Region | Model | MAE 1 d | MAE 3 d | MAE 7 d | RMSE 1 d | RMSE 3 d | RMSE 7 d | R² 1 d | R² 3 d | R² 7 d |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CO | persistence | 0.0096 | 0.0234 | 0.0412 | 0.0191 | 0.0397 | 0.0618 | 0.965 | 0.847 | 0.627 |
+| CO | Huber | 0.0083 | 0.0211 | 0.0383 | 0.0188 | 0.0395 | 0.0610 | 0.966 | 0.848 | 0.637 |
+| CO | random forest | 0.0087 | 0.0223 | 0.0397 | 0.0186 | 0.0384 | 0.0577 | 0.967 | 0.857 | 0.675 |
+| CO | GRU (tuned) | 0.0071 | 0.0190 | 0.0368 | 0.0182 | 0.0385 | 0.0609 | 0.969 | 0.856 | 0.638 |
+| FC | persistence | 0.0108 | 0.0258 | 0.0430 | 0.0223 | 0.0430 | 0.0636 | 0.954 | 0.825 | 0.614 |
+| FC | Huber | 0.0095 | 0.0236 | 0.0412 | 0.0222 | 0.0433 | 0.0634 | 0.954 | 0.822 | 0.617 |
+| FC | random forest | 0.0096 | 0.0236 | 0.0402 | 0.0218 | 0.0414 | 0.0590 | 0.956 | 0.838 | 0.668 |
+| FC | GRU (tuned) | 0.0075 | 0.0199 | 0.0382 | 0.0201 | 0.0418 | 0.0629 | 0.963 | 0.835 | 0.623 |
+
+- GRU has the lowest MAE in every group, horizon and region; about 2 to 3 times the skill of the best Spark model at 1 and 3 days.
+- Known stations: every GRU interval clears zero and clears the other models' intervals at 1 and 3 days.
+- New stations in 2026: GRU is the only model with skill that holds. One exception: Colorado 7 days, +8.9% [−20.0, 19.3], 10 stations, not distinguishable from persistence. Four Corners (35 stations) is clear at all three.
+- RMSE / R² tell a different story at 7 days: the forest is best (R² 0.675 / 0.668), then linear, with the GRU near persistence. Expected from the MAE loss: it gives up the big errors. At 1 day the GRU is best on all three measures.
+- Shared rows are the forest's rows (GRU predicts ~7% more). GRU skill moved by under a point from its own-row values below.
+- Climatology is in the tables too (skill −50 to −1250%); left out here.
+
+## Six variants on the test groups, both regions
+
+The sweep's top five plus the untuned model, each trained once with refit (seed 435). Ranked on Colorado's validation stations only; nothing was chosen from this table. Known stations in 2026, GRU on its own rows.
+
+Skill vs persistence (% lower MAE):
+
+| Variant | Loss | Attributes | Dropout | CO 1 d | CO 3 d | CO 7 d | FC 1 d | FC 3 d | FC 7 d |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| untuned | Huber | yes | 0 | 23.3 | 9.9 | 8.4 | 28.1 | 19.0 | 9.7 |
+| mae | MAE | yes | 0 | 24.4 | 18.5 | 11.5 | 29.6 | 22.9 | 11.1 |
+| nostatic | Huber | no | 0 | 25.1 | 15.1 | 8.0 | 27.9 | 19.5 | 11.6 |
+| nostatic_dropout | Huber | no | 0.2 | 23.9 | 15.5 | 8.3 | 27.2 | 19.0 | 9.9 |
+| tuned (chosen) | MAE | no | 0 | 25.5 | 18.5 | 11.4 | 29.8 | 22.3 | 11.3 |
+| tuned_dropout | MAE | no | 0.2 | 25.2 | 18.9 | 10.5 | 29.3 | 22.5 | 11.4 |
+
+RMSE and bias at 7 days, same group:
+
+| Variant | CO RMSE | CO R² | CO bias | FC RMSE | FC R² | FC bias |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| untuned | 0.0582 | 0.681 | −0.0117 | 0.0600 | 0.666 | −0.0143 |
+| mae | 0.0598 | 0.664 | −0.0157 | 0.0624 | 0.639 | −0.0213 |
+| nostatic | 0.0598 | 0.664 | −0.0153 | 0.0594 | 0.673 | −0.0163 |
+| nostatic_dropout | 0.0588 | 0.675 | −0.0116 | 0.0604 | 0.662 | −0.0132 |
+| tuned (chosen) | 0.0609 | 0.651 | −0.0196 | 0.0625 | 0.637 | −0.0235 |
+| tuned_dropout | 0.0606 | 0.654 | −0.0173 | 0.0622 | 0.641 | −0.0216 |
+
+![Colorado variants](../figures/gru/colorado_variants/variants_skill.png)
+![Four Corners variants](../figures/gru/four_corners_variants/variants_skill.png)
+
+- The chosen model is best or tied for best on MAE skill in both regions. The validation pick held up on test.
+- MAE loss is the change that transfers. It adds 1 to 9 points of skill in both regions, most at 3 days.
+- Dropping station attributes helps on Colorado (33 training stations) and does nothing on Four Corners (163). Read: attributes hurt when there are too few stations to learn them from, not in general.
+- Dropout 0.2 on top: no consistent effect anywhere.
+- The loss trade-off is confirmed in both regions. MAE-loss variants have the worst RMSE and R² at 7 days and the largest dry bias; Huber-loss variants keep bias near the untuned model's.
+- So: tuned for MAE, report MAE; for RMSE at 7 days the Huber-loss models are better.
+- More stations beat tuning: Four Corners untuned (28.1 / 19.0 / 9.7) is ahead of Colorado tuned (25.5 / 18.5 / 11.4) at 1 and 3 days.
+- One seed each. Gaps under about a point between neighbours mean nothing.
+- All groups, RMSE, R², bias and intervals: `results/<region>/gru_variants/variants.csv`.
+
+## Sensitivity analysis (Colorado sweep)
+
+- Tables: `results/colorado/gru_sweep/sensitivity.md` (report-ready), `sensitivity.csv`, `sensitivity_runs.csv`.
+- Figures in `figures/gru/colorado_sweep/`: `sensitivity_settings` (change vs baseline, every seed), `sensitivity_epochs` (epoch kept), `sensitivity_curves` (validation error per epoch, baseline vs chosen).
+- Made by `pipeline/rnn/jobs/sensitivity.py`. Validation only.
+
+![sensitivity](../figures/gru/colorado_sweep/sensitivity_settings.png)
+![curves](../figures/gru/colorado_sweep/sensitivity_curves.png)
+
 ## Four Corners (untuned model, 233 stations)
 
 Same code and default settings as Colorado's untuned model (Huber loss, with station attributes). Nothing was tuned on this region. 201,488 training samples at 1 day, about six times Colorado's. GRU on its own rows.

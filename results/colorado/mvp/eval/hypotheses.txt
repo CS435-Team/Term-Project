@@ -1,0 +1,12 @@
+RQ1: does gru beat persistence (lower MAE)? Supported if the skill interval is above 0.
+  1-day, T1_future: skill 0.258 [0.234, 0.282] -> SUPPORTED
+  1-day, T2_new_stations: skill 0.367 [0.244, 0.444] -> SUPPORTED
+  1-day, T3_both: skill 0.300 [0.226, 0.345] -> SUPPORTED
+  3-day, T1_future: skill 0.186 [0.157, 0.216] -> SUPPORTED
+  3-day, T2_new_stations: skill 0.286 [0.196, 0.361] -> SUPPORTED
+  3-day, T3_both: skill 0.218 [0.141, 0.274] -> SUPPORTED
+  7-day, T1_future: skill 0.106 [0.084, 0.127] -> SUPPORTED
+  7-day, T2_new_stations: skill 0.154 [0.024, 0.234] -> SUPPORTED
+  7-day, T3_both: skill 0.089 [-0.200, 0.193] -> NOT SUPPORTED (no clear difference)
+
+RQ2 (scaling) comes from the runtime measurements in #13, not from this script.

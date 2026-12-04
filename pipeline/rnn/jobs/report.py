@@ -256,7 +256,8 @@ def read_other_models(path, horizon):
         for row in csv.DictReader(open(path)):
             if int(row["horizon"]) == horizon and row["model"] in STYLE:
                 others[(row["cell"], row["model"])] = tuple(
-                    float(row[c]) for c in ("skill_vs_persistence", "skill_ci_lo", "skill_ci_hi"))
+                    float(row[c] or "nan")       # a model without intervals has blanks there
+                    for c in ("skill_vs_persistence", "skill_ci_lo", "skill_ci_hi"))
     return others
 
 
