@@ -30,6 +30,8 @@ try:
     row_flag = "strict_ok" if lag_policy == "strict" else "fill_ok"
     numeric = params["numeric_features"]
     categorical = params["categorical_features"]
+    station_attributes = params.get("station_attributes", True)
+    model_name = "rf" if station_attributes else "rf_no_static"
     temperatures = [c for c in numeric if c.startswith(("ts_", "ta_"))]
     root = params["features_dir"].rstrip("/")
     if root.rsplit("/", 1)[-1] != f"features_h{args.horizon}":
@@ -84,7 +86,7 @@ try:
         for c in categorical
     ] + [VectorAssembler(inputCols=assembled, outputCol="features")]
     preprocessing = Pipeline(stages=stages).fit(fit)
-    max_bins = max(32, *[
+    max_bins = max([32] + [
         len(m.labels) + 1 for m in preprocessing.stages if hasattr(m, "labels")
     ])
     forest = RandomForestRegressor(
@@ -113,7 +115,7 @@ try:
     )
     keys = ["network", "station", "date", "season", "climate_kg",
             "station_group", "time_group", "cell", "sm_mean"]
-    rf = scored.select(*keys, "pred").withColumn("model", F.lit("rf"))
+    rf = scored.select(*keys, "pred").withColumn("model", F.lit(model_name))
     persistence = test.select(
         *keys, F.col("sm_mean_lag1").alias("pred")
     ).withColumn("model", F.lit("persistence"))
@@ -135,6 +137,7 @@ try:
         selected_run=str(selected), features_dir=root,
         target_mode="delta", lag_policy=lag_policy, horizon=args.horizon,
         numeric_features=numeric, categorical_features=categorical,
+        station_attributes=station_attributes, model=model_name,
         refit_rows=n_fit, refit_groups=["train/train", "val/train"],
         numTrees=params["best_numTrees"], maxDepth=params["best_maxDepth"],
         seed=SEED, maxBins=max_bins, test_metrics_computed=False,
