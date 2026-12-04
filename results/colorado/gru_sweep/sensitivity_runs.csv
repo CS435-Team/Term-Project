@@ -1,0 +1,109 @@
+setting,seed,horizon,changes,val_mae,persistence_mae,skill,best_epoch
+baseline,435,1,default settings,0.00612,0.00799,0.23399,16
+baseline,436,1,default settings,0.00651,0.00799,0.18495,2
+baseline,437,1,default settings,0.00661,0.00799,0.17275,13
+decay1e-2,435,1,weight decay 0.01,0.00616,0.00799,0.22816,16
+decay1e-2,436,1,weight decay 0.01,0.00651,0.00799,0.18473,2
+decay1e-2,437,1,weight decay 0.01,0.00655,0.00799,0.18029,13
+decay1e-3,435,1,weight decay 0.001,0.00603,0.00799,0.24539,20
+decay1e-3,436,1,weight decay 0.001,0.00651,0.00799,0.18484,2
+decay1e-3,437,1,weight decay 0.001,0.00664,0.00799,0.16886,13
+dropout02,435,1,dropout 0.2,0.00656,0.00799,0.17853,2
+dropout02,436,1,dropout 0.2,0.00582,0.00799,0.27072,25
+dropout02,437,1,dropout 0.2,0.00593,0.00799,0.25725,19
+dropout04,435,1,dropout 0.4,0.00584,0.00799,0.26923,23
+dropout04,436,1,dropout 0.4,0.00598,0.00799,0.25100,21
+dropout04,437,1,dropout 0.4,0.00574,0.00799,0.28115,37
+hidden128_dropout03,435,1,"dropout 0.3, 128 hidden units",0.00585,0.00799,0.26776,25
+hidden128_dropout03,436,1,"dropout 0.3, 128 hidden units",0.00581,0.00799,0.27213,16
+hidden128_dropout03,437,1,"dropout 0.3, 128 hidden units",0.00572,0.00799,0.28325,18
+mae_loss,435,1,MAE loss,0.00596,0.00799,0.25385,18
+mae_loss,436,1,MAE loss,0.00608,0.00799,0.23876,12
+mae_loss,437,1,MAE loss,0.00574,0.00799,0.28167,16
+no_static_dropout02,435,1,"dropout 0.2, no station attributes",0.00566,0.00799,0.29154,24
+no_static_dropout02,436,1,"dropout 0.2, no station attributes",0.00566,0.00799,0.29109,31
+no_static_dropout02,437,1,"dropout 0.2, no station attributes",0.00565,0.00799,0.29251,23
+no_static_mae_dropout02,435,1,"MAE loss, dropout 0.2, no station attributes",0.00533,0.00799,0.33295,39
+no_static_mae_dropout02,436,1,"MAE loss, dropout 0.2, no station attributes",0.00537,0.00799,0.32756,29
+no_static_mae_dropout02,437,1,"MAE loss, dropout 0.2, no station attributes",0.00532,0.00799,0.33334,31
+no_static_mae,435,1,"MAE loss, no station attributes",0.00534,0.00799,0.33156,29
+no_static_mae,436,1,"MAE loss, no station attributes",0.00531,0.00799,0.33465,32
+no_static_mae,437,1,"MAE loss, no station attributes",0.00530,0.00799,0.33610,30
+no_static,435,1,no station attributes,0.00570,0.00799,0.28571,30
+no_static,436,1,no station attributes,0.00586,0.00799,0.26629,16
+no_static,437,1,no station attributes,0.00565,0.00799,0.29200,19
+seq60,435,1,60-day window,0.00613,0.00799,0.23220,11
+seq60,436,1,60-day window,0.00606,0.00799,0.24130,21
+seq60,437,1,60-day window,0.00670,0.00799,0.16044,3
+baseline,435,3,default settings,0.01778,0.02066,0.13933,2
+baseline,436,3,default settings,0.01762,0.02066,0.14707,12
+baseline,437,3,default settings,0.01781,0.02066,0.13829,8
+decay1e-2,435,3,weight decay 0.01,0.01778,0.02066,0.13944,2
+decay1e-2,436,3,weight decay 0.01,0.01823,0.02066,0.11781,1
+decay1e-2,437,3,weight decay 0.01,0.01777,0.02066,0.13981,8
+decay1e-3,435,3,weight decay 0.001,0.01778,0.02066,0.13941,2
+decay1e-3,436,3,weight decay 0.001,0.01762,0.02066,0.14730,12
+decay1e-3,437,3,weight decay 0.001,0.01785,0.02066,0.13617,8
+dropout02,435,3,dropout 0.2,0.01777,0.02066,0.13991,7
+dropout02,436,3,dropout 0.2,0.01753,0.02066,0.15166,12
+dropout02,437,3,dropout 0.2,0.01744,0.02066,0.15577,17
+dropout04,435,3,dropout 0.4,0.01774,0.02066,0.14134,4
+dropout04,436,3,dropout 0.4,0.01765,0.02066,0.14578,12
+dropout04,437,3,dropout 0.4,0.01736,0.02066,0.15994,19
+hidden128_dropout03,435,3,"dropout 0.3, 128 hidden units",0.01758,0.02066,0.14925,11
+hidden128_dropout03,436,3,"dropout 0.3, 128 hidden units",0.01741,0.02066,0.15718,14
+hidden128_dropout03,437,3,"dropout 0.3, 128 hidden units",0.01729,0.02066,0.16328,18
+mae_loss,435,3,MAE loss,0.01651,0.02066,0.20080,26
+mae_loss,436,3,MAE loss,0.01707,0.02066,0.17386,12
+mae_loss,437,3,MAE loss,0.01671,0.02066,0.19117,15
+no_static_dropout02,435,3,"dropout 0.2, no station attributes",0.01727,0.02066,0.16416,19
+no_static_dropout02,436,3,"dropout 0.2, no station attributes",0.01703,0.02066,0.17580,21
+no_static_dropout02,437,3,"dropout 0.2, no station attributes",0.01721,0.02066,0.16718,15
+no_static_mae_dropout02,435,3,"MAE loss, dropout 0.2, no station attributes",0.01596,0.02066,0.22763,28
+no_static_mae_dropout02,436,3,"MAE loss, dropout 0.2, no station attributes",0.01614,0.02066,0.21899,24
+no_static_mae_dropout02,437,3,"MAE loss, dropout 0.2, no station attributes",0.01597,0.02066,0.22727,28
+no_static_mae,435,3,"MAE loss, no station attributes",0.01584,0.02066,0.23329,32
+no_static_mae,436,3,"MAE loss, no station attributes",0.01592,0.02066,0.22969,30
+no_static_mae,437,3,"MAE loss, no station attributes",0.01604,0.02066,0.22378,19
+no_static,435,3,no station attributes,0.01708,0.02066,0.17343,13
+no_static,436,3,no station attributes,0.01770,0.02066,0.14338,3
+no_static,437,3,no station attributes,0.01694,0.02066,0.17992,16
+seq60,435,3,60-day window,0.01778,0.02066,0.13964,2
+seq60,436,3,60-day window,0.01748,0.02066,0.15406,12
+seq60,437,3,60-day window,0.01789,0.02066,0.13437,8
+baseline,435,7,default settings,0.03288,0.03612,0.08963,7
+baseline,436,7,default settings,0.03315,0.03612,0.08232,6
+baseline,437,7,default settings,0.03356,0.03612,0.07085,5
+decay1e-2,435,7,weight decay 0.01,0.03287,0.03612,0.08995,7
+decay1e-2,436,7,weight decay 0.01,0.03311,0.03612,0.08336,6
+decay1e-2,437,7,weight decay 0.01,0.03347,0.03612,0.07344,5
+decay1e-3,435,7,weight decay 0.001,0.03294,0.03612,0.08811,7
+decay1e-3,436,7,weight decay 0.001,0.03315,0.03612,0.08223,6
+decay1e-3,437,7,weight decay 0.001,0.03339,0.03612,0.07576,5
+dropout02,435,7,dropout 0.2,0.03274,0.03612,0.09372,4
+dropout02,436,7,dropout 0.2,0.03289,0.03612,0.08954,5
+dropout02,437,7,dropout 0.2,0.03296,0.03612,0.08747,5
+dropout04,435,7,dropout 0.4,0.03302,0.03612,0.08601,6
+dropout04,436,7,dropout 0.4,0.03327,0.03612,0.07886,6
+dropout04,437,7,dropout 0.4,0.03287,0.03612,0.09015,5
+hidden128_dropout03,435,7,"dropout 0.3, 128 hidden units",0.03410,0.03612,0.05597,1
+hidden128_dropout03,436,7,"dropout 0.3, 128 hidden units",0.03310,0.03612,0.08376,5
+hidden128_dropout03,437,7,"dropout 0.3, 128 hidden units",0.03383,0.03612,0.06342,1
+mae_loss,435,7,MAE loss,0.03207,0.03612,0.11207,4
+mae_loss,436,7,MAE loss,0.03197,0.03612,0.11482,4
+mae_loss,437,7,MAE loss,0.03207,0.03612,0.11209,4
+no_static_dropout02,435,7,"dropout 0.2, no station attributes",0.03250,0.03612,0.10017,7
+no_static_dropout02,436,7,"dropout 0.2, no station attributes",0.03288,0.03612,0.08975,5
+no_static_dropout02,437,7,"dropout 0.2, no station attributes",0.03304,0.03612,0.08522,5
+no_static_mae_dropout02,435,7,"MAE loss, dropout 0.2, no station attributes",0.03146,0.03612,0.12915,7
+no_static_mae_dropout02,436,7,"MAE loss, dropout 0.2, no station attributes",0.03160,0.03612,0.12527,5
+no_static_mae_dropout02,437,7,"MAE loss, dropout 0.2, no station attributes",0.03162,0.03612,0.12457,5
+no_static_mae,435,7,"MAE loss, no station attributes",0.03148,0.03612,0.12841,7
+no_static_mae,436,7,"MAE loss, no station attributes",0.03095,0.03612,0.14328,16
+no_static_mae,437,7,"MAE loss, no station attributes",0.03151,0.03612,0.12756,5
+no_static,435,7,no station attributes,0.03204,0.03612,0.11300,7
+no_static,436,7,no station attributes,0.03251,0.03612,0.09999,6
+no_static,437,7,no station attributes,0.03270,0.03612,0.09463,5
+seq60,435,7,60-day window,0.03263,0.03612,0.09659,7
+seq60,436,7,60-day window,0.03289,0.03612,0.08944,6
+seq60,437,7,60-day window,0.03332,0.03612,0.07753,5

@@ -1,0 +1,47 @@
+{
+  "data": "hdfs:///ismn/mvp/colorado",
+  "results": "results/colorado/mvp",
+  "horizons": [
+    1,
+    3,
+    7
+  ],
+  "refit_on_val": true,
+  "spark_version": "4.1.1",
+  "master": "spark://MASTER",
+  "shuffle_partitions": "24",
+  "code_version": "0752b48-dirty lgcsu/full-rerun",
+  "steps": [
+    {
+      "step": "models h1",
+      "seconds": 39.2,
+      "training_rows": 30492
+    },
+    {
+      "step": "scores h1",
+      "seconds": 1.2
+    },
+    {
+      "step": "models h3",
+      "seconds": 25.2,
+      "training_rows": 29244
+    },
+    {
+      "step": "scores h3",
+      "seconds": 0.7
+    },
+    {
+      "step": "models h7",
+      "seconds": 23.0,
+      "training_rows": 28439
+    },
+    {
+      "step": "scores h7",
+      "seconds": 0.6
+    },
+    {
+      "step": "tables",
+      "seconds": 0.2
+    }
+  ]
+}

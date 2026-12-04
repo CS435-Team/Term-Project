@@ -1,0 +1,7 @@
+region,step,seconds,executor_memory,started_utc
+colorado,ingest,285,2g,2026-12-04T08:30:18Z
+colorado,preprocess,34,2g,2026-12-04T08:35:10Z
+colorado,rnn_export,14,2g,2026-12-04T08:35:46Z
+colorado,baseline,96,2g,2026-12-04T09:01:26Z
+colorado,random_forest,467,2g,2026-12-04T09:03:08Z
+colorado,evaluate,43,2g,2026-12-04T10:45:38Z

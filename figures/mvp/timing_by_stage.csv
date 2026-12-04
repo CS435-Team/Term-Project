@@ -1,0 +1,12 @@
+region,stage,pipeline,seconds
+colorado,hourly table to features,initial,150
+colorado,baselines,initial,132
+colorado,random forest,initial,612
+colorado,hourly table to features,streamlined,34
+colorado,baselines,streamlined,96
+colorado,random forest,streamlined,467
+four_corners,baselines,initial,144
+four_corners,random forest,initial,1225
+four_corners,hourly table to features,streamlined,91
+four_corners,baselines,streamlined,108
+four_corners,random forest,streamlined,1108

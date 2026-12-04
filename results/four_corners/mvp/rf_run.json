@@ -1,0 +1,137 @@
+{
+  "data": "hdfs:///ismn/mvp/four_corners",
+  "results": "results/four_corners/mvp",
+  "horizons": [
+    1,
+    3,
+    7
+  ],
+  "lag_policy": "fill",
+  "no_static": false,
+  "trees": [
+    50,
+    100,
+    200
+  ],
+  "depths": [
+    5,
+    10,
+    15
+  ],
+  "max_memory_mb": 256,
+  "no_refit": false,
+  "variant": "rf",
+  "number_inputs": [
+    "sm_mean_lag1",
+    "sm_mean_lag3_fill",
+    "sm_mean_lag7_fill",
+    "ts_mean_lag1",
+    "ts_mean_lag3",
+    "ts_mean_lag7",
+    "ta_mean_lag1",
+    "ta_mean_lag3",
+    "ta_mean_lag7",
+    "p_sum_1d",
+    "p_sum_3d",
+    "p_sum_7d",
+    "has_precip",
+    "sd_mean_lag1",
+    "sweq_mean_lag1",
+    "has_snow",
+    "doy_sin",
+    "doy_cos",
+    "latitude",
+    "longitude",
+    "elevation",
+    "clay_fraction",
+    "sand_fraction",
+    "silt_fraction",
+    "sm_mean_lag3_age",
+    "sm_mean_lag7_age"
+  ],
+  "category_inputs": [
+    "climate_kg",
+    "landcover"
+  ],
+  "spark_version": "4.1.1",
+  "master": "spark://MASTER",
+  "shuffle_partitions": "24",
+  "code_version": "0752b48-dirty lgcsu/full-rerun",
+  "steps": [
+    {
+      "step": "load h1",
+      "seconds": 5.6,
+      "T1_future": 26740,
+      "T3_both": 5904,
+      "train": 189282,
+      "T2_new_stations": 35740,
+      "val": 39260
+    },
+    {
+      "step": "grid h1",
+      "seconds": 320.8,
+      "trees": 100,
+      "depth": 5,
+      "forests_fit": 9
+    },
+    {
+      "step": "refit and score h1",
+      "seconds": 5.5,
+      "refit": true
+    },
+    {
+      "step": "write h1",
+      "seconds": 0.9
+    },
+    {
+      "step": "load h3",
+      "seconds": 1.8,
+      "T1_future": 25684,
+      "T3_both": 5670,
+      "train": 182141,
+      "T2_new_stations": 34336,
+      "val": 37676
+    },
+    {
+      "step": "grid h3",
+      "seconds": 359.8,
+      "trees": 50,
+      "depth": 5,
+      "forests_fit": 9
+    },
+    {
+      "step": "refit and score h3",
+      "seconds": 4.1,
+      "refit": true
+    },
+    {
+      "step": "write h3",
+      "seconds": 0.6
+    },
+    {
+      "step": "load h7",
+      "seconds": 0.8,
+      "T1_future": 24961,
+      "T3_both": 5531,
+      "train": 178573,
+      "T2_new_stations": 33532,
+      "val": 36946
+    },
+    {
+      "step": "grid h7",
+      "seconds": 398.6,
+      "trees": 50,
+      "depth": 5,
+      "forests_fit": 9
+    },
+    {
+      "step": "refit and score h7",
+      "seconds": 3.7,
+      "refit": true
+    },
+    {
+      "step": "write h7",
+      "seconds": 0.3
+    }
+  ]
+}
