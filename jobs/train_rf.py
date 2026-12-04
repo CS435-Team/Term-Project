@@ -29,6 +29,7 @@ TEMPERATURES = [c for c in NUMERIC if c.startswith(("ts_", "ta_"))]
 def score(df, prediction):
     row = df.agg(
         F.count("*").alias("n"),
+        F.avg(F.col(prediction) - F.col("sm_mean")).alias("bias"),
         F.avg(F.abs(F.col(prediction) - F.col("sm_mean"))).alias("mae"),
         F.sqrt(F.avg(
             F.pow(F.col(prediction) - F.col("sm_mean"), 2)
@@ -37,7 +38,7 @@ def score(df, prediction):
     result = row.asDict()
     if not result["n"] or any(
         result[k] is None or not math.isfinite(result[k])
-        for k in ("mae", "rmse")
+        for k in ("mae", "rmse", "bias")
     ):
         raise ValueError("Empty or nonfinite evaluation")
     return result
@@ -56,6 +57,8 @@ def main():
     parser.add_argument("out_dir", help="New local directory for results/models")
     parser.add_argument("--trees", nargs="+", type=int, default=[50, 100, 200])
     parser.add_argument("--depths", nargs="+", type=int, default=[5, 10, 15])
+    parser.add_argument("--target-mode", choices=["direct", "delta"],
+                        default="direct")
     args = parser.parse_args()
     if any(t < 1 for t in args.trees):
         parser.error("Tree counts must be positive")
@@ -139,9 +142,11 @@ def main():
         preprocessing = Pipeline(stages=stages).fit(train)
         preprocessing_seconds = time.perf_counter() - started
         preprocessing.write().save((output / "preprocessing").resolve().as_uri())
-        x_train = preprocessing.transform(train).select(
-            "features", "sm_mean"
-        ).cache()
+        label = (F.col("sm_mean") - F.col("sm_mean_lag1")
+                 if args.target_mode == "delta" else F.col("sm_mean"))
+        x_train = preprocessing.transform(train).withColumn(
+            "label", label
+        ).select("features", "label").cache()
         x_val = preprocessing.transform(val).select(
             "features", "sm_mean", "sm_mean_lag1"
         ).cache()
@@ -159,12 +164,18 @@ def main():
             for depth in args.depths:
                 started = time.perf_counter()
                 model = RandomForestRegressor(
-                    labelCol="sm_mean", featuresCol="features",
+                    labelCol="label", featuresCol="features",
                     numTrees=trees, maxDepth=depth, maxBins=max_bins,
                     featureSubsetStrategy="onethird", seed=SEED,
                 ).fit(x_train)
                 fit_seconds = time.perf_counter() - started
-                metrics = score(model.transform(x_val), "prediction")
+                predictions = model.transform(x_val)
+                if args.target_mode == "delta":
+                    predictions = predictions.withColumn(
+                        "prediction",
+                        F.col("prediction") + F.col("sm_mean_lag1")
+                    )
+                metrics = score(predictions, "prediction")
                 row = dict(
                     numTrees=trees, maxDepth=depth,
                     training_seconds=fit_seconds, **metrics
@@ -182,7 +193,10 @@ def main():
             key=lambda row: -row["importance"],
         ))
         params = dict(
-            seed=SEED, lag_policy="strict", target="direct sm_mean",
+            seed=SEED, lag_policy="strict", target=args.target_mode,
+            prediction_rule=("forest prediction + sm_mean_lag1"
+                             if args.target_mode == "delta"
+                             else "forest prediction"),
             train_rows=n_train, validation_rows=n_val,
             features_dir=root, numeric_features=NUMERIC,
             categorical_features=CATEGORICAL,
