@@ -36,7 +36,7 @@ Four Corners (CO, UT, NM, AZ): 219 SNOTEL + 14 USCRN stations, 2016-12-01 to 202
 
 ## 3. Model inputs
 
-Built in `jobs/build_features.py` on 2026-12-03. Written and compiles; **not run yet** (the daily table from #5 does not exist).
+Built in `jobs/build_features.py` on 2026-12-03. Written and compiles; **not run yet** (needs `daily_wide/` from #5).
 One features table per horizon `H` = 1, 3 or 7 days ahead. Row `d` is the day predicted; the newest day a feature may use is `d − H`.
 
 | Feature | Unit | SNOTEL | USCRN | Status | Note |
@@ -63,7 +63,8 @@ Columns in the table that are not model inputs:
 | Column | Use |
 |---|---|
 | `network`, `station`, `date`, `year` | keys for lags, splits and the 2026 hold-out. `station` is never a feature |
-| `split` | train / val / test by whole station: hash of (network, station) mod 10 |
+| `station_group` | train / val / test by whole station, from the team split (#8, `splits/stations.json`) |
+| `time_group` | test from 2026-01-01 by the predicted day; rows predicting 2025-12-25 to 12-31 are dropped |
 | `season` | DJF / MAM / JJA / SON, for breaking down the scores |
 | `strict_ok` | exact lags 1, 3, 7 all present: the drop model's rows |
 | `fill_ok` | filled lags 3 and 7 both present: the fill model's rows |
@@ -75,12 +76,12 @@ Columns in the table that are not model inputs:
 
 Open items:
 - `network` as a feature: the issue asks for a network indicator; the team said network is never a feature. Needs a team call.
-- `jobs/train_rf.py` still lists the old names (`p_sum_lag1`, ...) and none of the fill, age or indicator columns.
-- The 2026 hold-out is not assigned here; it belongs to issue #8.
-- Frozen days are dropped using the predicted day's own soil temperature. A row filter, never a model input. Null soil temperature counts as not frozen.
+- `jobs/train_rf.py` now reads these columns: persistence and a linear baseline are written; the forest is not. Soil temp, air temp and static numbers are filled with the training median there.
+- Splits are the team's (#8), applied by `scripts/splits.py`. No split is decided in the features job.
 - Indicators are per row: a USCRN row with a gap in its rain week gets `has_precip` = 0.
 - Static attributes come from the ingest folder (`station_locations/`, `station_metadata/`), not a csv.
-- Upstream: `jobs/daily_aggregate.py` (#5) is a skeleton and expects a different hourly layout than the team Parquet.
+- Upstream: the daily table is `daily_wide/` from Connor's `clean_daily_spark.py` (#5, branch `connor-daily-cleaning`, not merged). It is only written with `--sensor-policy mean`; his two runs so far used `separate`, so it does not exist yet.
+- Frozen soil is already removed hour by hour in #5, and soil readings without a usable soil temperature are dropped there. The daily frozen filter here is then a no-op kept as a guard.
 
 ## 4. Raw hourly table
 

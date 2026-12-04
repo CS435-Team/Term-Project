@@ -447,9 +447,11 @@ Row counts below are Four Corners, replayed from `report/data/cluster/four_corne
 | Climate class version | Köppen-Geiger 2017 (`CLIMATE_SOURCE`) | my choice: newer, finer grid |
 | Land cover year | ESA CCI 2010 (`LANDCOVER_SOURCE`) | my choice: closest to the data window |
 | Station table | read from the ingest folder: `station_locations/` + `station_metadata/` | my choice: no csv with soil texture exists |
-| Frozen days | dropped before the lags; null soil temp counts as not frozen | skeleton default kept |
+| Frozen days | already removed hourly in #5; the daily filter here is a guard that should drop nothing | changed 2026-12-03 |
 | Same-day columns | every daily column except keys and target is dropped before writing | decided (issue criterion) |
-| Station split | hash of (network, station) mod 10: 0-6 train, 7-8 val, 9 test | skeleton; the 2026 hold-out belongs to #8 |
+| Split | team split (#8): `station_group` and `time_group` from `scripts/splits.py`, labelled by the predicted day; gap rows dropped; `check_no_leak` run before writing | changed 2026-12-03, replaces the hash split |
+| Daily input | `daily_wide/` from `clean_daily_spark.py --sensor-policy mean` (#5, Connor) | needs a rerun of #5 with that option |
+| Baselines | `jobs/train_rf.py`: persistence + linear regression on Δ_H, numeric features, training-median fill for soil temp, air temp and static numbers | written, not run |
 | Horizon | `--horizon` 1, 3 or 7; one features table per horizon | decided |
 | Target | store `sm_mean`; train on `Δ_H = sm_mean − sm_mean_lag1` | proposed |
 

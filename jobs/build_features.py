@@ -1,10 +1,13 @@
-"""Job C (stage 5): daily table -> model-ready features with a station split.
+"""Job C (stage 5): daily table -> model-ready features with the team split labels.
 
 Runs on the Spark cluster, or in local mode (Colorado first).
 
 Input
 -----
-DAILY_DIR : Parquet from daily_aggregate.py (one row per station and day).
+DAILY_DIR : the daily_wide/ Parquet from clean_daily_spark.py (task #5, run with
+            --sensor-policy mean): one row per network, station, date, with
+            sm_mean, ts_mean, ta_mean, p_sum, sd_mean, sweq_mean and more.
+            Frozen hours are already removed there, hour by hour.
 STATIONS  : the ingest output folder (task #4). Two tables are read from it:
             station_locations/  network, station, lat, lon, elev
             station_metadata/   long form, one row per station and quantity
@@ -13,7 +16,7 @@ STATIONS  : the ingest output folder (task #4). Two tables are read from it:
 
 Output (one row per station and day that has a target and its lags)
 -------------------------------------------------------------------
-keys     : network, station, date, year, split
+keys     : network, station, date, year, station_group, time_group
 target   : sm_mean                         (TARGET)
 lags     : <column>_lag<k>                 exact calendar lags, see POINT_LAGS
            sm_mean_lag<k>_fill, _age       nearest older value and how stale, k in FILL_REACH
@@ -24,17 +27,19 @@ flags    : strict_ok                       exact sm_mean lags 1, 3, 7 all presen
 calendar : month, doy_sin, doy_cos, season (DJF | MAM | JJA | SON)
 static   : latitude, longitude, elevation, climate_kg, landcover,
            clay_fraction, sand_fraction, silt_fraction
-partitioned by split (train | val | test).
+partitioned by station_group (train | val | test) and time_group (train | test).
 Same-day columns of the daily table (sm_min, sm_max, ts_mean, ...) are NOT
 written: the only value from day d in a row is the target.
 
 The split
 ---------
-    bucket = hash(network, station) mod 10
-    0-6 -> train, 7-8 -> val, 9 -> test
-Whole stations go to one side. A random row split would leak: day t and day
-t+1 of the same station are nearly identical, and the lag features copy
-yesterday's target into today's row.
+Labels come from the team's split (issue #8): scripts/splits.py and
+splits/stations.json. Nothing is decided here.
+    station_group : train | val | test, whole stations
+    time_group    : test from 2026-01-01, by the day being PREDICTED (`date`);
+                    2025-12-25 to 12-31 is a gap and those rows are dropped
+Training rows are station_group = train and time_group = train. See
+splits/README.md for the other four sets.
 
 Lags and missing days
 ---------------------
@@ -53,6 +58,8 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
+from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -84,10 +91,9 @@ LANDCOVER_SOURCE = "CCI_landcover_2010"
 SEASONS = {"DJF": (12, 1, 2), "MAM": (3, 4, 5), "JJA": (6, 7, 8), "SON": (9, 10, 11)}
 FROZEN_BELOW_C = 0.0                               # proposal: drop soil temp < 0 C
 
-# bucket = hash mod SPLIT_BUCKETS; the first number each split does NOT include.
-SPLIT_BUCKETS = 10
-TRAIN_BELOW = 7        # buckets 0-6
-VAL_BELOW = 9          # buckets 7-8; bucket 9 is test
+REPO_ROOT = Path(__file__).resolve().parents[1]     # holds scripts/ and splits/
+SPLIT_STATIONS = REPO_ROOT / "splits" / "stations.json"
+SPLIT_COLUMNS = ("station_group", "time_group")
 
 STATIC_COLUMNS = ("latitude", "longitude", "elevation", "climate_kg", "landcover",
                   "clay_fraction", "sand_fraction", "silt_fraction")
@@ -290,23 +296,27 @@ def add_static(features: DataFrame, stations: DataFrame) -> DataFrame:
     return features.join(F.broadcast(stations), keys, "left")
 
 
-def assign_split(features: DataFrame) -> DataFrame:
-    """Add `split` from a hash of (network, station). See the module docstring.
+def _team_splits():
+    """Import scripts/splits.py. spark-submit puts jobs/ on the path, not the repo root."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from scripts import splits
+    return splits
 
-    Notes
-    -----
-    - Deterministic: the same station always lands in the same split, on any
-      machine and in any run. No shuffle is needed.
-    - With few stations the shares wobble: Colorado's 91 stations will not be
-      exactly 70/20/10. Print the station count per split.
-    - Rare climate classes may be missing from val or test. For the
-      classification stretch goal, stratify by class or group to main letters.
+
+def assign_split(features: DataFrame) -> DataFrame:
+    """Add station_group and time_group with the team's add_split_labels().
+
+    Labelled by `date`, the day being predicted, as splits/README.md asks.
+    A row predicting 2026-01-06 from late-December inputs is a test row.
     """
-    bucket = F.pmod(F.xxhash64("network", "station"), F.lit(SPLIT_BUCKETS))
-    split = (F.when(bucket < TRAIN_BELOW, F.lit("train"))
-             .when(bucket < VAL_BELOW, F.lit("val"))
-             .otherwise(F.lit("test")))
-    return features.withColumn("split", split)
+    return _team_splits().add_split_labels(features, "date", str(SPLIT_STATIONS))
+
+
+def drop_gap(features: DataFrame) -> tuple[DataFrame, DataFrame]:
+    """Split into (kept, gap): gap rows predict 2025-12-25 to 12-31."""
+    gap = F.col("time_group") == "gap"
+    return features.filter(~gap), features.filter(gap)
 
 
 def drop_incomplete(features: DataFrame, required: tuple[str, ...]) -> tuple[DataFrame, DataFrame]:
@@ -334,12 +344,16 @@ def drop_same_day(features: DataFrame, daily_columns: list[str]) -> DataFrame:
 
 
 def write_features(features: DataFrame, out_dir: str) -> None:
-    """Write partitioned by split. Refuses to write over an existing folder."""
-    features.write.mode("errorifexists").partitionBy("split").parquet(out_dir)
+    """Write partitioned by the split labels. Refuses to write over an existing folder."""
+    features.write.mode("errorifexists").partitionBy(*SPLIT_COLUMNS).parquet(out_dir)
 
 
-def report_counts(daily: DataFrame, thawed: DataFrame, complete: DataFrame) -> dict[str, int]:
+def report_counts(daily: DataFrame, thawed: DataFrame, labelled: DataFrame,
+                  complete: DataFrame) -> dict[str, int]:
     """Print rows and stations at each step, and rows and stations per split.
+
+    `labelled` has the target and lag 1 but still holds the gap rows;
+    `complete` is what was written.
 
     Also the sizes of the two training sets: strict_ok rows (drop model) and
     fill_ok rows (fill model).
@@ -354,33 +368,38 @@ def report_counts(daily: DataFrame, thawed: DataFrame, complete: DataFrame) -> d
 
     size("daily", daily)
     size("thawed", thawed)
-    size("with target and lag 1", complete)
+    size("with target and lag 1", labelled)
+    size("written", complete)
     counts["dropped_frozen_rows"] = counts["daily_rows"] - counts["thawed_rows"]
     counts["dropped_incomplete_rows"] = (counts["thawed_rows"]
                                          - counts["with target and lag 1_rows"])
+    counts["dropped_gap_rows"] = counts["with target and lag 1_rows"] - counts["written_rows"]
     print(f"dropped as frozen      {counts['dropped_frozen_rows']:>12,} rows")
     print(f"dropped, no target or lag 1 {counts['dropped_incomplete_rows']:>7,} rows")
+    print(f"dropped, in the gap    {counts['dropped_gap_rows']:>12,} rows")
 
     def ones(column: str):
         return F.sum(F.col(column).cast("int")).alias(column)
 
     flags = ("strict_ok", "fill_ok", "has_precip", "has_snow")
-    per_split = (complete.groupBy("split")
+    per_split = (complete.groupBy(*SPLIT_COLUMNS)
                  .agg(F.count(F.lit(1)).alias("rows"),
                       F.countDistinct("network", "station").alias("stations"),
                       *[ones(c) for c in flags])
-                 .orderBy("split").collect())
+                 .orderBy(*SPLIT_COLUMNS).collect())
     for row in per_split:
-        print(f"split={row['split']:<6}{row['rows']:>12,} rows {row['stations']:>6,} stations  "
+        name = f"{row['station_group']}/{row['time_group']}"
+        print(f"stations={row['station_group']:<6}time={row['time_group']:<6}"
+              f"{row['rows']:>12,} rows {row['stations']:>6,} stations  "
               + "  ".join(f"{c}={row[c]:,}" for c in flags))
         for c in ("rows", "stations") + flags:
-            counts[f"{row['split']}_{c}"] = row[c]
+            counts[f"{name}_{c}"] = row[c]
     return counts
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("daily_dir", help="Daily Parquet from daily_aggregate.py.")
+    parser.add_argument("daily_dir", help="daily_wide/ Parquet from clean_daily_spark.py.")
     parser.add_argument("stations", help="Ingest output folder holding station_locations/ "
                         "and station_metadata/.")
     parser.add_argument("out_dir", help="Features Parquet output directory.")
@@ -402,12 +421,14 @@ def main(argv: list[str] | None = None) -> int:
     features = add_static(features, load_stations(spark, args.stations))
     features = assign_split(features)
     required = (TARGET, f"{TARGET}_lag1")
-    complete, _incomplete = drop_incomplete(features, required)
-    # Small table, used twice: once to write, once to count.
-    complete = drop_same_day(complete, daily.columns).cache()
+    labelled, _incomplete = drop_incomplete(features, required)
+    # Small table, used several times: leak check, write, counts.
+    labelled = drop_same_day(labelled, daily.columns).cache()
+    complete, _gap = drop_gap(labelled)
+    _team_splits().check_no_leak(complete, "date")   # also stops on an unknown station
 
     write_features(complete, args.out_dir)
-    report_counts(daily, thawed, complete)
+    report_counts(daily, thawed, labelled, complete)
     spark.stop()
     return 0
 
