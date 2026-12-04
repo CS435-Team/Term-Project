@@ -1,0 +1,89 @@
+# pipeline/
+
+A second, self-contained route from the raw ISMN files to scored forecasts ("mvp"), plus a
+GRU forecaster. It shares only the raw files and `splits/stations.json` with the team
+pipeline in `jobs/` and `scripts/`, and writes to its own folders.
+
+```
+pipeline/
+  mvp.sh            launcher: ingest -> preprocess -> baseline -> random_forest (-> evaluate)
+  run.sh            launcher for the team's own scripts, stage by stage
+  jobs/             the Spark jobs the launchers submit
+  rnn/
+    setup_env.sh  run.sh  sweep.sh  top.sh      run on a machine with a GPU
+    jobs/           export (Spark), training, prediction, report and comparison
+```
+
+Nothing here names a machine, a login or a home folder. Every location is either worked out
+from where the scripts sit or passed in as a variable. Each script prints its full usage
+and settings when run without arguments.
+
+## On the Spark cluster
+
+Copy the repo to the master node and run from anywhere:
+
+```bash
+pipeline/mvp.sh REGION plan        # shows what would run or be skipped
+pipeline/mvp.sh REGION all
+```
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `HDFS_ROOT` | where regions live on HDFS | `hdfs:///ismn` |
+| `RAW` | raw files, `NETWORK/STATION/*.stm` | `$HDFS_ROOT/REGION/raw` |
+| `INGEST` | an existing hourly table to use instead of ingesting | none |
+| `START_DATE`, `END_DATE` | inclusive window | 2016-12-01 to 2026-11-30 |
+| `HORIZONS` | forecast distances in days | `1 3 7` |
+| `DRIVER_MEMORY`, `EXECUTOR_MEMORY`, `SPARK_OPTS` | passed to spark-submit | `4g`, `2g`, none |
+
+- Data goes to `$HDFS_ROOT/mvp/REGION/`.
+- Small tables, timings (`steps.csv`) and logs go to `results/REGION/mvp/` beside the code.
+- `pipeline/run.sh` also takes `WORK_ROOT`: a folder every worker can see, for the team
+  forest scripts' models. Default: two levels above the code.
+
+Example with everything spelled out:
+
+```bash
+HDFS_ROOT=hdfs:///projects/soil RAW=hdfs:///incoming/colorado EXECUTOR_MEMORY=4g \
+    pipeline/mvp.sh colorado all
+```
+
+## The GRU
+
+Training needs a GPU and no Spark, so it runs elsewhere. The cluster makes one small
+Parquet table; the GPU machine trains and predicts; the predictions go back for scoring.
+
+1. Cluster: `pipeline/mvp.sh REGION rnn_export`, then
+   `hdfs dfs -get $HDFS_ROOT/mvp/REGION/rnn_daily SOMEWHERE`.
+2. Copy `pipeline/rnn/` and that folder to the GPU machine, laid out as:
+
+   ```
+   WORK/code/                     the contents of pipeline/rnn/
+   WORK/data/REGION/rnn_daily/    the export
+   ```
+
+   Any copy tool works, for example
+   `rsync -a pipeline/rnn/ USER@GPU_HOST:WORK/code/`.
+3. GPU machine:
+
+   ```bash
+   bash WORK/code/setup_env.sh                 # once
+   bash WORK/code/run.sh REGION 1 3 7          # -> WORK/runs/REGION/h<H>/
+   ```
+
+4. Copy `WORK/runs/REGION/h<H>/gru_predictions_h<H>/` back to the cluster and
+   `hdfs dfs -put` each into `$HDFS_ROOT/mvp/REGION/`.
+5. Cluster: `MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate` scores every model present
+   on the days all of them predicted.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `RNN_ROOT` | the `WORK` folder | the folder holding `code/` |
+| `RUNS` | where a run is written | `$RNN_ROOT/runs/REGION` |
+| `TRAIN_OPTS` | options for `jobs/train.py` | none |
+| `TORCH_INDEX_URL` | force a PyTorch build in `setup_env.sh` | picked from the driver |
+
+- `sweep.sh REGION HORIZON` tries a list of settings with several seeds, validation only.
+- `top.sh REGION` trains the best of those in full, each into `runs/REGION_<name>/`.
+- `jobs/report.py` and `jobs/compare.py` turn fetched runs into tables and figures. They
+  need pandas, pyarrow and matplotlib, and neither Spark nor a GPU.
