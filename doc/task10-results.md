@@ -212,8 +212,66 @@ Evaluate them separately or explicitly rename variants before combining;
 loading both unchanged creates conflicting prediction keys.
 Use shared keys when comparing models with different coverage.
 
+## Station-attribute ablation
+
+The no-static variant removes latitude, longitude, elevation, clay/sand/silt
+fractions, climate class, and land cover. It retains weather, moisture,
+calendar and fill-age predictors. Station IDs are not predictors in either model.
+
+Each horizon uses the full fill model's selected tree count and depth:
+H1 100/5, H3 50/5, H7 50/5. These are fixed-configuration ablations,
+not separately tuned no-static grids. Seed and featureSubsetStrategy remain
+435 and onethird. Removing predictors also changes the number of candidate
+features sampled under onethird.
+
+| Horizon | Strict validation rows | Full fill RF MAE | No-static MAE | MAE reduction from adding static attributes |
+| --- | ---: | ---: | ---: | ---: |
+| H1 | 33,233 | 0.005922893 | 0.005928975 | 0.10% |
+| H3 | 32,187 | 0.016650576 | 0.016693547 | 0.26% |
+| H7 | 31,753 | 0.031135530 | 0.031148501 | 0.04% |
+
+Reduction is 1 - MAE(full) / MAE(no-static). These validation estimates
+are below 10%; final paired test evaluation is needed for the RQ3 verdict.
+All three saved training-only models reproduced validation count and MAE
+on reload. Small results are in results/rf/h{1,3,7}-fill-no-static/.
+
+### Ablation final fit and handoff
+
+Final preprocessing and forests were refitted on the same usable train +
+validation populations as the full fill models, before 2025-12-25.
+
+| Horizon | Refit rows | T1 rows/model | T2 rows/model | T3 rows/model | Reload-verified predictions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H1 | 228,542 | 26,740 | 35,740 | 5,904 | 68,384 |
+| H3 | 219,817 | 25,684 | 34,336 | 5,670 | 65,690 |
+| H7 | 215,519 | 24,961 | 33,532 | 5,531 | 64,024 |
+
+Final model directories on Helena:
+- ~/cs435-rf/h1-fill-no-static-20261204T074231Z/final_train_val
+- ~/cs435-rf/h3-fill-no-static-20261204T074319Z/final_train_val
+- ~/cs435-rf/h7-fill-no-static-20261204T074353Z/final_train_val
+
+Each final model was reloaded and reproduced exported prediction keys,
+counts and values within absolute tolerance 1e-12, with no duplicate keys
+or nonfinite predictions. No test-performance metrics were computed.
+
+Archives contain predictions/ and manifest.json, with model names
+rf_no_static and persistence. Contents were checked, Windows download
+checksums matched Helena, and archives were uploaded to the team Drive.
+
+| Archive | SHA256 |
+| --- | --- |
+| task10-h1-fill-no-static-predictions.tar.gz | 55a6966cb2e21e2d9970d0692bf7940af912732af83a97c1ca807f45e30c39ca |
+| task10-h3-fill-no-static-predictions.tar.gz | 9d628e73fdea8edc99ab0b838e565ce512f4a91e193b7e337f393289b359b568 |
+| task10-h7-fill-no-static-predictions.tar.gz | dc35ead8ab515493f660535d0d20c6fd388080a7ed34afdd903655914b59afc6 |
+
+Evaluate alongside full fill RF using --main rf --ablation rf_no_static.
+Exclude strict RF exports from that run. Identical persistence copies can
+be collapsed by the evaluator's full-row deduplication; conflicting copies
+must still be rejected.
+
 ## Remaining work
 
 - Task #11: incorporate fill RF predictions into final scoring and breakdowns.
-- Station-attribute ablation remains outstanding.
+- Task #11: paired full-fill versus no-static test evaluation for RQ3.
 - Task #10 remains open pending the remaining experiments.

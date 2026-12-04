@@ -61,8 +61,17 @@ def main():
                         default="direct")
     parser.add_argument("--lag-policy", choices=["strict", "fill"],
                         default="strict")
+    parser.add_argument("--no-static", action="store_true",
+                        help="Remove location, soil, climate and land-cover predictors")
     args = parser.parse_args()
-    numeric = list(NUMERIC)
+    static_numeric = {
+        "latitude", "longitude", "elevation",
+        "clay_fraction", "sand_fraction", "silt_fraction",
+    }
+    numeric = [
+        c for c in NUMERIC if not (args.no_static and c in static_numeric)
+    ]
+    categorical = [] if args.no_static else list(CATEGORICAL)
     if args.lag_policy == "fill":
         numeric = [
             c + "_fill" if c in ("sm_mean_lag3", "sm_mean_lag7") else c
@@ -86,7 +95,7 @@ def main():
             root + "/station_group=train/time_group=train",
             root + "/station_group=val/time_group=train",
         )
-        required = numeric + CATEGORICAL + [
+        required = numeric + categorical + [
             "network", "station", "date", "sm_mean", "strict_ok", row_flag,
             "station_group", "time_group",
         ]
@@ -139,7 +148,7 @@ def main():
         imputed = [c + "_imputed" for c in TEMPERATURES]
         assembled = [
             c + "_imputed" if c in TEMPERATURES else c for c in numeric
-        ] + [c + "_index" for c in CATEGORICAL]
+        ] + [c + "_index" for c in categorical]
         stages = [
             Imputer(strategy="median", inputCols=TEMPERATURES,
                     outputCols=imputed),
@@ -147,7 +156,7 @@ def main():
         stages += [
             StringIndexer(inputCol=c, outputCol=c + "_index",
                           handleInvalid="keep")
-            for c in CATEGORICAL
+            for c in categorical
         ]
         stages.append(VectorAssembler(
             inputCols=assembled, outputCol="features",
@@ -169,8 +178,8 @@ def main():
         x_val.count()
 
         max_bins = max(
-            32, *[len(m.labels) + 1 for m in preprocessing.stages
-                  if hasattr(m, "labels")]
+            [32] + [len(m.labels) + 1 for m in preprocessing.stages
+                    if hasattr(m, "labels")]
         )
         baseline = score(x_val, "sm_mean_lag1")
         write_csv(output / "persistence_validation.csv", [baseline])
@@ -230,7 +239,8 @@ def main():
             features_dir=root, numeric_features=numeric,
             validation_population="strict",
             extra_validation_rows=(n_extra if args.lag_policy == "fill" else 0),
-            categorical_features=CATEGORICAL,
+            categorical_features=categorical,
+            station_attributes=not args.no_static,
             best_numTrees=best.getNumTrees,
             best_maxDepth=best.getMaxDepth(),
             validation_mae=best_mae, persistence=baseline,
