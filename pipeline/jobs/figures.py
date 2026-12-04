@@ -6,6 +6,7 @@ RESULTS is the results/ folder (reads RESULTS/<region>/mvp/). Needs pandas and m
 Writes, for every region that has mvp results:
     RESULTS/<region>/mvp/models_for_figures.csv   test_metrics.csv plus the forest's rows, one
                                                   table the GRU report can read with --compare
+    RESULTS/<region>/mvp/timings.csv              seconds per step, the latest finished run of each
     FIGURES/<region>_forest_grid                  validation MAE and seconds per forest setting
 and, when --team-timings is given (the team launcher's runs.csv; repeat a region to add files):
     FIGURES/timing_by_stage                       seconds per stage, team code against mvp
@@ -63,6 +64,13 @@ def write_models_table(folder):
     forest = pd.read_csv(folder / "rf_metrics.csv")
     forest = forest[forest["model"] != "persistence"]
     pd.concat([models, forest], ignore_index=True).to_csv(folder / "models_for_figures.csv", index=False)
+
+
+def write_timings(folder):
+    """steps.csv keeps every attempt; the report wants the latest finished run of each step."""
+    steps = pd.read_csv(folder / "steps.csv")
+    final = steps[steps.status == "ok"].groupby("step", sort=False).tail(1)
+    final[["region", "step", "seconds", "executor_memory", "started_utc"]].to_csv(folder / "timings.csv", index=False)
 
 
 def draw_forest_grid(folder, region, path):
@@ -146,6 +154,7 @@ def main():
     for folder in sorted(results.glob("*/mvp")):
         region = folder.parent.name
         write_models_table(folder)
+        write_timings(folder)
         draw_forest_grid(folder, region.replace("_", " ").title(), figures / f"{region}_forest_grid")
         if region in team_files:
             team = pd.concat([pd.read_csv(path) for path in team_files[region]], ignore_index=True)

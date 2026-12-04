@@ -11,7 +11,7 @@ pipeline/
   jobs/             the Spark jobs the launchers submit
   rnn/
     setup_env.sh  run.sh  sweep.sh  top.sh      run on a machine with a GPU
-    jobs/           export (Spark), training, prediction, report and comparison
+    jobs/           export (Spark), training, prediction, report, comparison, sensitivity
 ```
 
 Nothing here names a machine, a login or a home folder. Every location is either worked out
@@ -38,6 +38,8 @@ pipeline/mvp.sh REGION all
 
 - Data goes to `$HDFS_ROOT/mvp/REGION/`.
 - Small tables, timings (`steps.csv`) and logs go to `results/REGION/mvp/` beside the code.
+- `python pipeline/jobs/figures.py results figures/mvp` (laptop, no Spark) writes `timings.csv`
+  and the forest grid figures from those tables.
 - `pipeline/run.sh` also takes `WORK_ROOT`: a folder every worker can see, for the team
   forest scripts' models. Default: two levels above the code.
 
@@ -85,5 +87,8 @@ Parquet table; the GPU machine trains and predicts; the predictions go back for 
 
 - `sweep.sh REGION HORIZON` tries a list of settings with several seeds, validation only.
 - `top.sh REGION` trains the best of those in full, each into `runs/REGION_<name>/`.
-- `jobs/report.py` and `jobs/compare.py` turn fetched runs into tables and figures. They
-  need pandas, pyarrow and matplotlib, and neither Spark nor a GPU.
+- `jobs/report.py`, `jobs/compare.py` and `jobs/sensitivity.py` (the sweep) turn fetched runs
+  into tables and figures. They need pandas, pyarrow and matplotlib, and neither Spark nor a GPU.
+
+Where the results are and what they show: `results/README.md`, `doc/gru-notes.md`,
+`doc/mvp-notes.md`.
