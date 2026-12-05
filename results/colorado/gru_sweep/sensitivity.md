@@ -12,7 +12,7 @@ The 5 best of the 11 settings tried, by rank averaged over the horizons; all of 
 | `no_static_dropout02` | dropout 0.2, no station attributes | **0.00566 ± 0.00001 (-11.8%)** | **0.01717 ± 0.00012 (-3.2%)** | 0.03281 ± 0.00028 (-1.2%) |
 | `mae_loss` | MAE loss | 0.00592 ± 0.00017 (-7.6%) | **0.01677 ± 0.00028 (-5.5%)** | **0.03204 ± 0.00006 (-3.5%)** |
 | `no_static` | no station attributes | **0.00574 ± 0.00011 (-10.5%)** | 0.01724 ± 0.00040 (-2.8%) | **0.03242 ± 0.00034 (-2.4%)** |
-| `baseline` | default settings | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
+| `baseline` | Huber loss, station attributes, no dropout (default) | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
 
 Skill vs persistence (mean over seeds) and the epoch early stopping kept:
 

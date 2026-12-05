@@ -1,7 +1,7 @@
 """GRU step 5 (laptop, no Spark, no GPU): several trained GRU variants side by side.
 
     python jobs/compare.py DATA TABLES NAME=RUNS [NAME=RUNS ...] [--chosen NAME]
-    python jobs/compare.py figure FIGURES REGION=TABLES [REGION=TABLES ...]
+    python jobs/compare.py figure FIGURES REGION=TABLES [REGION=TABLES ...] [--top 3]
 
 The first form scores one region. DATA is the rnn_daily/ export; each RUNS is a fetched run
 folder (h<H>/gru_predictions_h<H>/). The variants are listed in the order given. Writes:
@@ -9,8 +9,8 @@ folder (h<H>/gru_predictions_h<H>/). The variants are listed in the order given.
                                persistence with a 95% interval from resampling stations; plus
                                `label` (what the run changed from the default) and `chosen`
 The second form draws the regions' tables together:
-    FIGURES/variants_skill     skill per variant, one row of panels per region, one panel per
-                               group, one mark per horizon
+    FIGURES/variants_skill     skill per variant on the three test groups, one panel per region:
+                               colour = test group, marker = horizon
 
 Each variant is scored on its own rows. Variants with the same window length predict the
 same rows, so they compare directly; the table's `n` column shows it.
@@ -23,54 +23,84 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
-from report import GROUPS, INK, MUTED, SEED, load_predictions, save, score, tidy, write_table
-from sensitivity import DEFAULT_MEANS, describe
+from report import GRID, GROUPS, INK, MUTED, SEED, load_predictions, save, score, tidy, write_table
+from sensitivity import DEFAULT_LABEL, DEFAULT_MEANS, describe
 
-# Horizon is an ordered quantity: one hue (the GRU's), dark to light, a marker shape each,
-# and a small step down the row so the three intervals do not sit on top of each other.
-# Not blue or orange: in the team's figures those mean SNOTEL and USCRN.
-HORIZON_STYLE = {1: ("#6b4a00", "o", 0.22), 3: ("#b8892b", "s", 0.0), 7: ("#dcc07a", "^", -0.22)}
+# One panel per region. Colour is the test group, the marker's shape is the horizon. Each
+# variant gets one line per test group, top to bottom in this order, so the group can be read
+# from position as well as colour. The three colours differ in lightness as well as hue and were
+# checked for colour-blind separation (worst pair ΔE 11 under protanopia, deuteranopia and
+# tritanopia). No blue or orange: SNOTEL and USCRN in the team's figures.
+GRU = "#9a6b00"
+TEST_GROUPS = [("T1_future", "known stations, 2026", "#117733", 0.27),
+               ("T2_new_stations", "new stations, before 2026", "#b88a00", 0.0),
+               ("T3_both", "new stations, 2026", "#e0559f", -0.27)]
+HORIZON_MARKER = {1: "o", 3: "s", 7: "^"}
 
 
-def draw(tables, path):
-    """tables: {region: variants.csv as a frame}. One row of panels per region."""
+def best_variants(tables, top):
+    """The `top` variants with the highest validation skill (mean over horizons and regions),
+    in the order they were given, plus the default and the chosen one."""
+    everything = pd.concat(tables.values())
+    names = list(dict.fromkeys(everything["variant"]))
+    kept = everything.drop_duplicates("variant").set_index("variant")
+    always = [name for name in names if kept.loc[name, "label"] == DEFAULT_LABEL or kept.loc[name, "chosen"]]
+    ranked = (everything[(everything["group"] == "val") & ~everything["variant"].isin(
+        [name for name in always if not kept.loc[name, "chosen"]])]
+        .groupby("variant")["skill"].mean().sort_values(ascending=False))
+    best = set(ranked.index[:top]) | set(always)
+    return [name for name in names if name in best]
+
+
+def draw(tables, path, top=0):
+    """tables: {region: variants.csv as a frame}. One panel per region, the test groups together."""
     first = next(iter(tables.values()))
-    names = list(dict.fromkeys(first["variant"]))
+    every = list(dict.fromkeys(first["variant"]))
+    names = best_variants(tables, top) if top else every
     label = first.drop_duplicates("variant").set_index("variant")
     ticks = [str(label.loc[name, "label"]) + (" (chosen)" if label.loc[name, "chosen"] else "") for name in names]
-    figure, axes = plt.subplots(len(tables), len(GROUPS), sharey=True, sharex=True, squeeze=False,
-                                figsize=(3.3 * len(GROUPS) + 2.8, (0.62 * len(names) + 0.7) * len(tables) + 1.2))
-    for r, (region, scores) in enumerate(tables.items()):
-        for ax, (group, name) in zip(axes[r], GROUPS):
-            for horizon, (colour, marker, step) in HORIZON_STYLE.items():
-                part = scores[(scores["group"] == group) & (scores["horizon"] == horizon)].set_index("variant")
+    figure, axes = plt.subplots(1, len(tables), sharey=True, sharex=True, squeeze=False,
+                                figsize=(4.3 * len(tables) + 3.4, 0.82 * len(names) + 1.5))
+    for ax, (region, scores) in zip(axes[0], tables.items()):
+        for group, _, colour, step in TEST_GROUPS:
+            for horizon, marker in HORIZON_MARKER.items():
+                part = scores[(scores["group"] == group) & (scores["horizon"] == horizon)
+                              & scores["variant"].isin(names)].set_index("variant")
                 ys = [len(names) - 1 - names.index(v) + step for v in part.index]
-                ax.hlines(ys, 100 * part["skill_low"], 100 * part["skill_high"], color=colour, linewidth=1.6, alpha=0.7)
-                ax.plot(100 * part["skill"], ys, linestyle="", marker=marker, markersize=8, color=colour,
-                        markeredgecolor="white", markeredgewidth=1.5, label=f"{horizon}-day")
-            ax.axvline(0, color=MUTED, linewidth=1)
-            ax.set_xlim(-15, 50)                        # wider intervals run off the panel; see the table
-            ax.set_yticks(range(len(names)), ticks[::-1])
-            ax.set_ylim(-0.6, len(names) - 0.4)
-            if r == 0:
-                ax.set_title(name, fontsize=9.5, color=INK, loc="left")
-            tidy(ax)
-            ax.grid(axis="y", visible=False)
-        axes[r][-1].annotate(region.replace("_", " ").title(), xy=(1.03, 0.5), xycoords="axes fraction",
-                             rotation=270, va="center", ha="left", fontsize=9.5, color=INK)
-    axes[-1][0].set_xlabel("MAE: % better than persistence", color=MUTED, fontsize=9)
-    figure.legend(*axes[0][-1].get_legend_handles_labels(), loc="lower right", bbox_to_anchor=(0.99, -0.07),
-                  ncols=3, frameon=False, fontsize=9, labelcolor=INK)    # beside the note, clear of the marks
-    figure.suptitle("GRU variants: skill against persistence when the settings change", x=0.01, ha="left",
+                ax.hlines(ys, 100 * part["skill_low"], 100 * part["skill_high"], color=colour, linewidth=1.3, alpha=0.45)
+                ax.scatter(100 * part["skill"], ys, marker=marker, s=44, color=colour, edgecolor="white",
+                           linewidth=1.0, zorder=3)
+        for y in range(1, len(names)):
+            ax.axhline(y - 0.5, color=GRID, linewidth=0.8)      # a rule between the variants
+        ax.axvline(0, color=MUTED, linewidth=1)
+        ax.set_xlim(-15, 50)                        # wider intervals run off the panel; see the table
+        ax.set_yticks(range(len(names)), ticks[::-1])
+        ax.set_ylim(-0.5, len(names) - 0.5)
+        ax.set_title(region.replace("_", " ").title(), fontsize=9.5, color=INK, loc="left")
+        ax.set_xlabel("MAE: % better than persistence", color=MUTED, fontsize=9)
+        tidy(ax)
+        ax.grid(axis="y", visible=False)
+    for tick, name in zip(axes[0][0].get_yticklabels(), names[::-1]):
+        if label.loc[name, "chosen"]:
+            tick.set_color(GRU)
+            tick.set_fontweight("bold")
+    groups = [Line2D([], [], color=colour, linewidth=2.2, label=name) for _, name, colour, _ in TEST_GROUPS]
+    shapes = [Line2D([], [], linestyle="", marker=marker, markersize=7, color=MUTED, label=f"{horizon}-day")
+              for horizon, marker in HORIZON_MARKER.items()]
+    shown = "" if len(names) == len(every) else f" Shown: the default and the {len(names) - 1} best on validation."
+    figure.suptitle("GRU variants on the test groups: skill against persistence", x=0.01, ha="left",
                     fontsize=12, color=INK)
-    figure.text(0.01, -0.07, "Each row is one trained model, named by what it changes from the default. Marks: skill at "
-                "1, 3 and 7 days; right of 0 = better than repeating the last known day.\nBars: 95% interval from "
-                f"resampling stations, cut off at the panel edge.\nDefault: {DEFAULT_MEANS}.",
-                fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
+    figure.legend(handles=groups + shapes, loc="upper left", bbox_to_anchor=(0.01, 0.0), ncols=6, frameon=False,
+                  fontsize=9, labelcolor=INK, handletextpad=0.5, columnspacing=1.4)
+    figure.text(0.01, -0.09, "Each row is one trained model, named by its settings. All use 64 hidden units, a 30-day "
+                "window and no weight decay. Within a row the test groups run top to bottom in the legend's order.\nRight of 0 = better than repeating the last known day. Bars: 95% "
+                "interval from resampling stations, cut off at the panel edge."
+                f"{shown}", fontsize=8, color=MUTED, ha="left", va="top")
     save(figure, path)
 
 
@@ -79,10 +109,12 @@ def main():
         parser = argparse.ArgumentParser(description="Draw the regions' variants.csv tables together.")
         parser.add_argument("figures")
         parser.add_argument("tables", nargs="+", help="REGION=TABLES")
+        parser.add_argument("--top", type=int, default=0,
+                            help="show only the default and the N variants with the best validation skill")
         args = parser.parse_args(sys.argv[2:])
         pairs = [item.split("=", 1) for item in args.tables]
         draw({region: pd.read_csv(Path(folder) / "variants.csv") for region, folder in pairs},
-             Path(args.figures) / "variants_skill")
+             Path(args.figures) / "variants_skill", args.top)
         return
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("data")

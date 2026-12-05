@@ -104,7 +104,7 @@ Skill vs persistence, 95% interval:
 | `no_static_dropout02` | dropout 0.2, no station attributes | **0.00566 ± 0.00001 (-11.8%)** | **0.01717 ± 0.00012 (-3.2%)** | 0.03281 ± 0.00028 (-1.2%) |
 | `mae_loss` | MAE loss | 0.00592 ± 0.00017 (-7.6%) | **0.01677 ± 0.00028 (-5.5%)** | **0.03204 ± 0.00006 (-3.5%)** |
 | `no_static` | no station attributes | **0.00574 ± 0.00011 (-10.5%)** | 0.01724 ± 0.00040 (-2.8%) | **0.03242 ± 0.00034 (-2.4%)** |
-| `baseline` | default settings | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
+| `baseline` | Huber loss, station attributes, no dropout (default) | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
 
 ![sensitivity](../figures/gru/colorado_sweep/sensitivity_settings.png)
 ![curves](../figures/gru/colorado_sweep/sensitivity_curves.png)
@@ -145,6 +145,8 @@ RMSE and bias at 7 days, same group:
 | tuned_dropout | 0.0606 | 0.654 | −0.0173 | 0.0622 | 0.641 | −0.0216 |
 
 ![GRU variants, both regions](../figures/gru/variants_skill.png)
+
+- Figure: the three test groups in one panel per region, for the default and the 3 variants with the best validation skill. All six, and the validation group: the tables above and `variants.csv`.
 
 - The chosen model is best or tied for best on MAE skill in both regions. The validation pick held up on test.
 - MAE loss is the change that transfers. It adds 1 to 9 points of skill in both regions, most at 3 days.
