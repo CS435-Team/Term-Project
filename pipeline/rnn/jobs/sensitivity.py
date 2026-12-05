@@ -40,7 +40,8 @@ WORDS = dict(loss=lambda v: f"{v.upper() if v == 'mae' else v.title()} loss", dr
              seq_len=lambda v: f"{v}-day window", weight_decay=lambda v: f"weight decay {v:g}")
 
 
-DEFAULT_LABEL = "default settings"
+# The default row is named by the settings the other rows change. DEFAULT_MEANS is all of them.
+DEFAULT_LABEL = "Huber loss, station attributes, no dropout (default)"
 SHOWN = [""]        # set by --top: a sentence for the figure notes saying what was left out
 DEFAULT_MEANS = "Huber loss, station attributes, no dropout, 64 hidden units, 30-day window, no weight decay"
 
