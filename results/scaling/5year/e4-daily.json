@@ -1,0 +1,133 @@
+{
+  "input": "file:///s/bach/d/under/C837736145/cs435-scaling/runs/5year-e4-ingest/measurements",
+  "output": "file:///s/bach/d/under/C837736145/cs435-scaling/runs/5year-e4-daily",
+  "settings": {
+    "input": "file:///s/bach/d/under/C837736145/cs435-scaling/runs/5year-e4-ingest/measurements",
+    "output": "file:///s/bach/d/under/C837736145/cs435-scaling/runs/5year-e4-daily",
+    "sensor_policy": "concatenate",
+    "moisture_max": 0.6,
+    "temperature_min": -60.0,
+    "temperature_max": 60.0,
+    "min_hours": 20
+  },
+  "funnel": [
+    {
+      "stage": "scoped",
+      "unit": "hourly_rows",
+      "total": 44615105,
+      "by_variable": {
+        "soil_moisture": 9204515,
+        "soil_temperature": 9394759,
+        "precipitation": 576094,
+        "air_temperature": 9863200,
+        "snow_water_equivalent": 7649206,
+        "snow_depth": 7927331
+      }
+    },
+    {
+      "stage": "good",
+      "unit": "hourly_rows",
+      "total": 39331283,
+      "by_variable": {
+        "soil_moisture": 5342011,
+        "precipitation": 576094,
+        "snow_water_equivalent": 7010387,
+        "snow_depth": 7161638,
+        "soil_temperature": 9377955,
+        "air_temperature": 9863198
+      }
+    },
+    {
+      "stage": "physical",
+      "unit": "hourly_rows",
+      "total": 39331283,
+      "by_variable": {
+        "soil_moisture": 5342011,
+        "soil_temperature": 9377955,
+        "precipitation": 576094,
+        "air_temperature": 9863198,
+        "snow_water_equivalent": 7010387,
+        "snow_depth": 7161638
+      }
+    },
+    {
+      "stage": "frozen",
+      "unit": "hourly_rows",
+      "total": 1221629,
+      "by_variable": {
+        "soil_temperature": 1221629
+      }
+    },
+    {
+      "stage": "unknown",
+      "unit": "hourly_rows",
+      "total": 47403,
+      "by_variable": {
+        "soil_moisture": 47403
+      }
+    },
+    {
+      "stage": "unfrozen",
+      "unit": "hourly_rows",
+      "total": 38062251,
+      "by_variable": {
+        "precipitation": 576094,
+        "snow_water_equivalent": 7010387,
+        "air_temperature": 9863198,
+        "snow_depth": 7161638,
+        "soil_moisture": 5294608,
+        "soil_temperature": 8156326
+      }
+    },
+    {
+      "stage": "hours",
+      "unit": "hourly_rows",
+      "total": 38062251,
+      "by_variable": {
+        "precipitation": 576094,
+        "snow_water_equivalent": 7010387,
+        "air_temperature": 9863198,
+        "snow_depth": 7161638,
+        "soil_moisture": 5294608,
+        "soil_temperature": 8156326
+      }
+    },
+    {
+      "stage": "daily_all",
+      "unit": "daily_rows",
+      "total": 1822487,
+      "by_variable": {
+        "precipitation": 24104,
+        "snow_water_equivalent": 384289,
+        "air_temperature": 413082,
+        "snow_depth": 387728,
+        "soil_moisture": 267615,
+        "soil_temperature": 345669
+      }
+    },
+    {
+      "stage": "daily",
+      "unit": "daily_rows",
+      "total": 1486626,
+      "by_variable": {
+        "precipitation": 23966,
+        "snow_water_equivalent": 267541,
+        "air_temperature": 408802,
+        "snow_depth": 258029,
+        "soil_moisture": 192142,
+        "soil_temperature": 336146
+      }
+    }
+  ],
+  "provisional": false,
+  "timezone": "UTC",
+  "policy_confirmation": "Audit PR #27; Amber Teams confirmation 2026-12-03",
+  "nominal_soil_layer_m": 0.05,
+  "soil_depth_tolerance_m": 0.001,
+  "temperature_policy": "Same exact depth/hour: any plausible frozen probe excludes; at least one G probe required to establish thawed",
+  "missing_temperature": "Exclude soil readings; retain weather predictors",
+  "physical_ranges": "SM [0,moisture_max]; soil/air temp configured limits; precipitation/snow/SWE finite and nonnegative",
+  "spark_version": "4.1.1",
+  "master": "spark://helena.cs.colostate.edu:30136",
+  "wall_clock_seconds": 560.713
+}

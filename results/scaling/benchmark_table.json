@@ -1,0 +1,101 @@
+[
+  {
+    "years": 1,
+    "executors": 1,
+    "cores_per_executor": 1,
+    "input_bytes": 483418793,
+    "input_rows": 17554865,
+    "ingest_seconds": 778.447,
+    "daily_seconds": 224.297,
+    "combined_seconds": 1002.744,
+    "combined_speedup": 1.0
+  },
+  {
+    "years": 1,
+    "executors": 2,
+    "cores_per_executor": 1,
+    "input_bytes": 483418793,
+    "input_rows": 17554865,
+    "ingest_seconds": 380.59,
+    "daily_seconds": 133.291,
+    "combined_seconds": 513.881,
+    "combined_speedup": 1.951315576952641
+  },
+  {
+    "years": 1,
+    "executors": 4,
+    "cores_per_executor": 1,
+    "input_bytes": 483418793,
+    "input_rows": 17554865,
+    "ingest_seconds": 199.052,
+    "daily_seconds": 129.922,
+    "combined_seconds": 328.974,
+    "combined_speedup": 3.048094986229915
+  },
+  {
+    "years": 5,
+    "executors": 1,
+    "cores_per_executor": 1,
+    "input_bytes": 2386934477,
+    "input_rows": 87619870,
+    "ingest_seconds": 3638.116,
+    "daily_seconds": 1070.324,
+    "combined_seconds": 4708.4400000000005,
+    "combined_speedup": 1.0
+  },
+  {
+    "years": 5,
+    "executors": 2,
+    "cores_per_executor": 1,
+    "input_bytes": 2386934477,
+    "input_rows": 87619870,
+    "ingest_seconds": 1800.087,
+    "daily_seconds": 593.931,
+    "combined_seconds": 2394.018,
+    "combined_speedup": 1.9667521296832358
+  },
+  {
+    "years": 5,
+    "executors": 4,
+    "cores_per_executor": 1,
+    "input_bytes": 2386934477,
+    "input_rows": 87619870,
+    "ingest_seconds": 918.246,
+    "daily_seconds": 560.713,
+    "combined_seconds": 1478.9589999999998,
+    "combined_speedup": 3.1836176662098143
+  },
+  {
+    "years": 10,
+    "executors": 1,
+    "cores_per_executor": 1,
+    "input_bytes": 4704710229,
+    "input_rows": 173126571,
+    "ingest_seconds": 7273.856,
+    "daily_seconds": 2465.23,
+    "combined_seconds": 9739.086,
+    "combined_speedup": 1.0
+  },
+  {
+    "years": 10,
+    "executors": 2,
+    "cores_per_executor": 1,
+    "input_bytes": 4704710229,
+    "input_rows": 173126571,
+    "ingest_seconds": 3560.241,
+    "daily_seconds": 1337.104,
+    "combined_seconds": 4897.345,
+    "combined_speedup": 1.9886460929340284
+  },
+  {
+    "years": 10,
+    "executors": 4,
+    "cores_per_executor": 1,
+    "input_bytes": 4704710229,
+    "input_rows": 173126571,
+    "ingest_seconds": 1812.226,
+    "daily_seconds": 1016.699,
+    "combined_seconds": 2828.925,
+    "combined_speedup": 3.4426808770115853
+  }
+]
