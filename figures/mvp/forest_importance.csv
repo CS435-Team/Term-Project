@@ -1,0 +1,43 @@
+region,horizon,group,importance_percent
+colorado,1,past soil moisture,43.2
+colorado,1,rain,19.3
+colorado,1,air temperature,14.0
+colorado,1,soil temperature,7.1
+colorado,1,snow,5.1
+colorado,1,time of year,6.2
+colorado,1,station attributes,5.1
+colorado,3,past soil moisture,61.1
+colorado,3,rain,7.1
+colorado,3,air temperature,6.9
+colorado,3,soil temperature,4.2
+colorado,3,snow,4.1
+colorado,3,time of year,6.0
+colorado,3,station attributes,10.5
+colorado,7,past soil moisture,70.1
+colorado,7,rain,0.8
+colorado,7,air temperature,4.7
+colorado,7,soil temperature,3.5
+colorado,7,snow,1.3
+colorado,7,time of year,7.6
+colorado,7,station attributes,12.1
+four_corners,1,past soil moisture,59.2
+four_corners,1,rain,6.1
+four_corners,1,air temperature,18.4
+four_corners,1,soil temperature,4.1
+four_corners,1,snow,4.2
+four_corners,1,time of year,5.9
+four_corners,1,station attributes,2.1
+four_corners,3,past soil moisture,75.0
+four_corners,3,rain,0.5
+four_corners,3,air temperature,6.1
+four_corners,3,soil temperature,3.7
+four_corners,3,snow,2.0
+four_corners,3,time of year,10.2
+four_corners,3,station attributes,2.5
+four_corners,7,past soil moisture,76.3
+four_corners,7,rain,0.2
+four_corners,7,air temperature,2.0
+four_corners,7,soil temperature,3.2
+four_corners,7,snow,0.9
+four_corners,7,time of year,13.7
+four_corners,7,station attributes,3.6

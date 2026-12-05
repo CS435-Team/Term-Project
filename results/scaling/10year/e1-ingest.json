@@ -1,0 +1,27 @@
+{
+  "shared_file_system": true,
+  "input_root": "file:///s/bach/d/under/C837736145/cs435-scaling/inputs/10year",
+  "output": "file:///s/bach/d/under/C837736145/cs435-scaling/runs/10year-e1-ingest",
+  "input_files": 5537,
+  "start_date_inclusive_utc": "2016-12-01",
+  "end_date_inclusive_utc": "2026-11-30",
+  "row_count_scope": "Parsed records within requested dates, before quality filtering",
+  "input_measurement_rows": 173126571,
+  "output_measurement_rows": 173126571,
+  "static_metadata_rows": 3495,
+  "station_location_rows": 233,
+  "quality_filtering": false,
+  "spark_version": "4.1.1",
+  "master": "spark://helena.cs.colostate.edu:30136",
+  "requested_min_partitions": 16,
+  "actual_input_partitions": 16,
+  "spark_config": {
+    "spark.executor.instances": "not explicitly set",
+    "spark.executor.cores": "1",
+    "spark.executor.memory": "2g",
+    "spark.cores.max": "1",
+    "spark.driver.memory": "4g",
+    "spark.dynamicAllocation.enabled": "false"
+  },
+  "wall_clock_seconds": 7273.856
+}

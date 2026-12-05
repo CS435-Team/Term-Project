@@ -1,0 +1,23 @@
+RQ1: does rf beat persistence (lower MAE)? Supported if the skill interval is above 0.
+  1-day, T1_future: skill 0.108 [0.100, 0.117] -> SUPPORTED
+  1-day, T2_new_stations: skill 0.113 [0.087, 0.136] -> SUPPORTED
+  1-day, T3_both: skill 0.057 [0.011, 0.087] -> SUPPORTED
+  3-day, T1_future: skill 0.083 [0.072, 0.092] -> SUPPORTED
+  3-day, T2_new_stations: skill 0.053 [0.024, 0.080] -> SUPPORTED
+  3-day, T3_both: skill 0.014 [-0.054, 0.054] -> NOT SUPPORTED (no clear difference)
+  7-day, T1_future: skill 0.065 [0.054, 0.075] -> SUPPORTED
+  7-day, T2_new_stations: skill 0.036 [-0.000, 0.065] -> NOT SUPPORTED (no clear difference)
+  7-day, T3_both: skill -0.001 [-0.088, 0.055] -> NOT SUPPORTED (no clear difference)
+
+RQ3: do station attributes cut MAE by more than 10%? (rf vs rf_no_static)
+  1-day, T1_future: MAE cut -0.1% [-0.1%, -0.0%] -> NOT SUPPORTED
+  1-day, T2_new_stations: MAE cut -0.1% [-0.2%, 0.0%] -> NOT SUPPORTED
+  1-day, T3_both: MAE cut 0.0% [-0.1%, 0.2%] -> NOT SUPPORTED
+  3-day, T1_future: MAE cut -0.3% [-0.4%, -0.1%] -> NOT SUPPORTED
+  3-day, T2_new_stations: MAE cut 0.2% [-0.0%, 0.6%] -> NOT SUPPORTED
+  3-day, T3_both: MAE cut 0.3% [-0.2%, 0.9%] -> NOT SUPPORTED
+  7-day, T1_future: MAE cut 0.1% [-0.1%, 0.3%] -> NOT SUPPORTED
+  7-day, T2_new_stations: MAE cut 0.1% [-0.4%, 0.5%] -> NOT SUPPORTED
+  7-day, T3_both: MAE cut 0.0% [-0.4%, 0.4%] -> NOT SUPPORTED
+
+RQ2 (scaling) comes from the runtime measurements in #13, not from this script.

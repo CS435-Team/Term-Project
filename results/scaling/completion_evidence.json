@@ -1,0 +1,188 @@
+{
+  "checked_at_utc": "2026-12-05T00:04:28.646476+00:00",
+  "applications": [
+    {
+      "id": "app-20261204011433-0001",
+      "name": "CS435-issue4-ingest",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 778966,
+      "submitdate": "Fri Dec 04 01:14:33 MST 2026"
+    },
+    {
+      "id": "app-20261204015410-0002",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 227224,
+      "submitdate": "Fri Dec 04 01:54:10 MST 2026"
+    },
+    {
+      "id": "app-20261204021546-0003",
+      "name": "CS435-issue4-ingest",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 380692,
+      "submitdate": "Fri Dec 04 02:15:46 MST 2026"
+    },
+    {
+      "id": "app-20261204022548-0004",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 136278,
+      "submitdate": "Fri Dec 04 02:25:48 MST 2026"
+    },
+    {
+      "id": "app-20261204023027-0005",
+      "name": "CS435-issue4-ingest",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 199023,
+      "submitdate": "Fri Dec 04 02:30:27 MST 2026"
+    },
+    {
+      "id": "app-20261204023441-0006",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 132960,
+      "submitdate": "Fri Dec 04 02:34:41 MST 2026"
+    },
+    {
+      "id": "app-20261204024935-0007",
+      "name": "CS435-issue4-ingest",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 3640889,
+      "submitdate": "Fri Dec 04 02:49:35 MST 2026"
+    },
+    {
+      "id": "app-20261204035456-0008",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 1073370,
+      "submitdate": "Fri Dec 04 03:54:56 MST 2026"
+    },
+    {
+      "id": "app-20261204041838-0009",
+      "name": "CS435-issue4-ingest",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 1801409,
+      "submitdate": "Fri Dec 04 04:18:38 MST 2026"
+    },
+    {
+      "id": "app-20261204094631-0010",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 596959,
+      "submitdate": "Fri Dec 04 09:46:31 MST 2026"
+    },
+    {
+      "id": "app-20261204100601-0011",
+      "name": "CS435-issue4-ingest",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 918908,
+      "submitdate": "Fri Dec 04 10:06:01 MST 2026"
+    },
+    {
+      "id": "app-20261204102343-0012",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 563869,
+      "submitdate": "Fri Dec 04 10:23:43 MST 2026"
+    },
+    {
+      "id": "app-20261204104252-0013",
+      "name": "CS435-issue4-ingest",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 7278857,
+      "submitdate": "Fri Dec 04 10:42:52 MST 2026"
+    },
+    {
+      "id": "app-20261204124808-0014",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 1,
+      "state": "FINISHED",
+      "duration": 2468358,
+      "submitdate": "Fri Dec 04 12:48:08 MST 2026"
+    },
+    {
+      "id": "app-20261204133541-0015",
+      "name": "CS435-issue4-ingest",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 1813443,
+      "submitdate": "Fri Dec 04 13:35:41 MST 2026"
+    },
+    {
+      "id": "app-20261204140725-0016",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 4,
+      "state": "FINISHED",
+      "duration": 1019436,
+      "submitdate": "Fri Dec 04 14:07:25 MST 2026"
+    },
+    {
+      "id": "app-20261204144912-0017",
+      "name": "CS435-issue4-ingest",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 3562956,
+      "submitdate": "Fri Dec 04 14:49:12 MST 2026"
+    },
+    {
+      "id": "app-20261204161906-0018",
+      "name": "CS435-issue5-clean-daily",
+      "cores": 2,
+      "state": "FINISHED",
+      "duration": 1340188,
+      "submitdate": "Fri Dec 04 16:19:06 MST 2026"
+    }
+  ],
+  "success_markers": {
+    "10year-e1-ingest": {
+      "measurements": true,
+      "station_metadata": true,
+      "station_locations": true,
+      "run_summary": true
+    },
+    "10year-e1-daily": {
+      "clean_hourly": true,
+      "daily_by_station": true,
+      "daily_wide": true,
+      "run_summary": true
+    },
+    "10year-e2-ingest": {
+      "measurements": true,
+      "station_metadata": true,
+      "station_locations": true,
+      "run_summary": true
+    },
+    "10year-e2-daily": {
+      "clean_hourly": true,
+      "daily_by_station": true,
+      "daily_wide": true,
+      "run_summary": true
+    },
+    "10year-e4-ingest": {
+      "measurements": true,
+      "station_metadata": true,
+      "station_locations": true,
+      "run_summary": true
+    },
+    "10year-e4-daily": {
+      "clean_hourly": true,
+      "daily_by_station": true,
+      "daily_wide": true,
+      "run_summary": true
+    }
+  },
+  "final_daily_exit_code": 0
+}

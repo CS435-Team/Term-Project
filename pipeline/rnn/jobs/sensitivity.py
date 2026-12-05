@@ -1,6 +1,11 @@
 """GRU step 6 (laptop, no Spark, no GPU): the settings sweep as a sensitivity analysis.
 
-    python sensitivity.py SWEEPS TABLES FIGURES [--region NAME] [--chosen no_static_mae]
+    python sensitivity.py SWEEPS TABLES FIGURES [--region NAME] [--chosen no_static_mae] [--top 5]
+
+--top N keeps the N best settings and the default in sensitivity.md and the two settings
+figures; sensitivity.csv and sensitivity_runs.csv always have every setting.
+
+Settings are named in the figures by what they change from the default, not by their codes.
 
 SWEEPS is a fetched sweep folder: h<H>/<setting>_s<seed>/h<H>/summary.json and log.csv, as
 sweep.sh writes them. Needs pandas and matplotlib. Writes:
@@ -35,11 +40,16 @@ WORDS = dict(loss=lambda v: f"{v.upper() if v == 'mae' else v.title()} loss", dr
              seq_len=lambda v: f"{v}-day window", weight_decay=lambda v: f"weight decay {v:g}")
 
 
+DEFAULT_LABEL = "default settings"
+SHOWN = [""]        # set by --top: a sentence for the figure notes saying what was left out
+DEFAULT_MEANS = "Huber loss, station attributes, no dropout, 64 hidden units, 30-day window, no weight decay"
+
+
 def describe(summary):
     """What a run changed from the defaults, in words."""
     changed = [WORDS[key](summary.get(key) or DEFAULTS[key]) for key in DEFAULTS
                if (summary.get(key) or DEFAULTS[key]) != DEFAULTS[key]]
-    return ", ".join(changed) or "defaults (Huber loss, attributes, 64 units, 30 days)"
+    return ", ".join(changed) or DEFAULT_LABEL
 
 
 def load_runs(sweeps):
@@ -71,16 +81,25 @@ def summarize(runs):
     return table
 
 
+def labels_for(table, order, chosen):
+    """Tick labels: what each setting changes, with the chosen one marked."""
+    words = table.drop_duplicates("setting").set_index("setting")["changes"]
+    return [words[setting] + (" (chosen)" if setting == chosen else "") for setting in order]
+
+
 def setting_order(table):
     """Best first, by rank averaged over the horizons, so every panel uses the same order."""
     ranks = table.assign(rank=table.groupby("horizon")["mean_mae"].rank())
     return list(ranks.groupby("setting")["rank"].mean().sort_values().index)
 
 
-def write_markdown(table, order, horizons, path, region):
+def write_markdown(table, order, horizons, path, region, tried):
     lines = [f"# GRU settings sweep{', ' + region if region else ''} (validation only)", "",
-             "Mean validation MAE over the seeds ± their spread, and the change against the baseline.",
-             "**Bold** = a clear change (gap larger than twice the seed spread).", "",
+             "Mean validation MAE over the seeds ± their spread, and the change against the default.",
+             f"Default settings: {DEFAULT_MEANS}.",
+             "**Bold** = a clear change (gap larger than twice the seed spread).",
+             *([f"The {len(order) - 1} best of the {tried - 1} settings tried, by rank averaged over the horizons; "
+                "all of them: `sensitivity.csv`."] if len(order) < tried else []), "",
              "| Setting | What it changes | " + " | ".join(f"{h} day" + ("s" if h > 1 else "") for h in horizons) + " |",
              "| --- | --- | " + " | ".join("---" for _ in horizons) + " |"]
     for setting in order:
@@ -104,7 +123,7 @@ def write_markdown(table, order, horizons, path, region):
 
 
 def panels(horizons, height):
-    figure, axes = plt.subplots(1, len(horizons), figsize=(3.6 * len(horizons) + 1.6, height), sharey=True)
+    figure, axes = plt.subplots(1, len(horizons), figsize=(3.6 * len(horizons) + 3.6, height), sharey=True)
     return figure, ([axes] if len(horizons) == 1 else list(axes))
 
 
@@ -125,19 +144,21 @@ def draw_settings(runs, table, order, horizons, chosen, title, path):
                     markersize=5, color=colour, alpha=0.55, markeredgewidth=0)
             ax.plot(100 * mean, y, linestyle="", marker="D", markersize=8, color=colour,
                     markeredgecolor="white", markeredgewidth=1.4)
-        ax.set_yticks(range(len(order)), order[::-1])
-        ax.set_title(f"{horizon} day" + ("s" if horizon > 1 else ""), fontsize=9, color=INK, loc="left")
-        ax.set_xlabel("validation MAE vs baseline (%)", color=INK, fontsize=9)
+        ax.set_yticks(range(len(order)), labels_for(table, order, chosen)[::-1])
+        ax.set_title(f"{horizon}-day forecast", fontsize=9.5, color=INK, loc="left")
+        ax.set_xlabel("change in validation MAE vs default (%)", color=MUTED, fontsize=9)
         tidy(ax)
         ax.grid(axis="y", visible=False)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
-    figure.text(0.02, -0.04, "Dots: one seed each. Diamonds: the mean. Grey band: the baseline's own seed range. "
-                "Left of zero is better. Validation only.", fontsize=8.5, color=MUTED, ha="left")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    figure.text(0.01, -0.07, "Each row is the default model with the named settings changed, trained with 3 random seeds "
+                "and scored on the validation stations.\nDots: one seed each. Diamonds: the mean. Left of zero is "
+                "better. Grey band: how far the default's own seeds spread, so a row inside it is not a real change.\n"
+                f"Default: {DEFAULT_MEANS}.{SHOWN[0]}", fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
 
 
-def draw_epochs(runs, order, horizons, chosen, title, path):
+def draw_epochs(runs, table, order, horizons, chosen, title, path):
     figure, axes = panels(horizons, 0.42 * len(order) + 1.8)
     for ax, horizon in zip(axes, horizons):
         for i, setting in enumerate(order):
@@ -146,15 +167,15 @@ def draw_epochs(runs, order, horizons, chosen, title, path):
             epochs = runs[(runs["horizon"] == horizon) & (runs["setting"] == setting)]["best_epoch"]
             ax.hlines(y, 0, epochs.mean(), color=colour, linewidth=3, alpha=0.5)
             ax.plot(epochs, [y] * len(epochs), linestyle="", marker="o", markersize=5, color=colour, markeredgewidth=0)
-        ax.set_yticks(range(len(order)), order[::-1])
-        ax.set_title(f"{horizon} day" + ("s" if horizon > 1 else ""), fontsize=9, color=INK, loc="left")
-        ax.set_xlabel("epoch kept by early stopping", color=INK, fontsize=9)
+        ax.set_yticks(range(len(order)), labels_for(table, order, chosen)[::-1])
+        ax.set_title(f"{horizon}-day forecast", fontsize=9.5, color=INK, loc="left")
+        ax.set_xlabel("epoch kept by early stopping", color=MUTED, fontsize=9)
         ax.set_xlim(left=0)
         tidy(ax)
         ax.grid(axis="y", visible=False)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
-    figure.text(0.02, -0.04, "Bar: mean over seeds. Dots: each seed. A later epoch means the model kept "
-                "improving on validation for longer before overfitting.", fontsize=8.5, color=MUTED, ha="left")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    figure.text(0.01, -0.04, "Bar: mean over seeds. Dots: each seed. A later epoch means the model kept "
+                f"improving on validation for longer before overfitting.{SHOWN[0]}", fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
 
@@ -166,20 +187,22 @@ def draw_curves(curves, runs, horizons, chosen, title, path):
         persistence = runs[runs["horizon"] == horizon]["persistence_mae"].iloc[0]
         ax.axhline(persistence, color=INK, linewidth=1, linestyle=(0, (4, 3)))
         ax.annotate("persistence", (1, persistence), xytext=(0, 3), textcoords="offset points", fontsize=8, color=MUTED)
-        for setting, colour, label in (("baseline", MUTED, "baseline"), (chosen, GRU, chosen)):
+        for setting, colour in (("baseline", MUTED), (chosen, GRU)):
+            label = runs[runs["setting"] == setting]["changes"].iloc[0] + (" (chosen)" if setting == chosen else "")
             part = curves[(curves["horizon"] == horizon) & (curves["setting"] == setting)]
             for n, (_, one) in enumerate(part.groupby("seed")):
                 ax.plot(one["epoch"], one["val_mae"], color=colour, linewidth=1.6, alpha=0.8,
                         label=label if n == 0 else None)
-        ax.set_title(f"{horizon} day" + ("s" if horizon > 1 else ""), fontsize=9, color=INK, loc="left")
-        ax.set_xlabel("epoch", color=INK, fontsize=9)
+        ax.set_title(f"{horizon}-day forecast", fontsize=9.5, color=INK, loc="left")
+        ax.set_xlabel("training epoch", color=MUTED, fontsize=9)
         tidy(ax)
-    axes[0].set_ylabel("validation MAE (m³/m³)", color=INK, fontsize=9)
-    figure.legend(*axes[0].get_legend_handles_labels(), loc="upper right", ncols=2, frameon=False,
-                  fontsize=9, labelcolor=INK)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
-    figure.text(0.02, -0.04, "One line per seed. A run stops 6 epochs after its best validation MAE.",
-                fontsize=8.5, color=MUTED, ha="left")
+    axes[0].set_ylabel("validation MAE (m³/m³)", color=MUTED, fontsize=9)
+    figure.legend(*axes[0].get_legend_handles_labels(), loc="lower right", bbox_to_anchor=(0.99, -0.09),
+                  frameon=False, fontsize=9, labelcolor=INK)       # beside the note, clear of the title
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    figure.text(0.01, -0.07, "One line per random seed. A run stops 6 epochs after its best validation MAE, so a short "
+                "line is a model that stopped improving early.\n"
+                f"Default: {DEFAULT_MEANS}.", fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
 
@@ -191,6 +214,7 @@ def main():
     parser.add_argument("figures")
     parser.add_argument("--region", default="")
     parser.add_argument("--chosen", default="no_static_mae", help="the setting to highlight")
+    parser.add_argument("--top", type=int, default=0, help="show only the N best settings and the default")
     args = parser.parse_args()
     tables, figures = Path(args.tables), Path(args.figures)
 
@@ -199,14 +223,23 @@ def main():
     order, horizons = setting_order(table), sorted(table["horizon"].unique())
     write_table(tables / "sensitivity_runs.csv", runs.to_dict("records"))
     write_table(tables / "sensitivity.csv", table.to_dict("records"))
-    write_markdown(table, order, horizons, tables / "sensitivity.md", args.region)
+    tried = len(order)
+    if args.top and args.top < tried - 1:
+        best = [setting for setting in order if setting != "baseline"][:args.top]
+        order = [setting for setting in order if setting in best or setting in ("baseline", args.chosen)]
+    write_markdown(table, order, horizons, tables / "sensitivity.md", args.region, tried)
+    if len(order) < tried:
+        SHOWN[0] = f" Shown: the {len(order) - 1} best of the {tried - 1} settings tried."
 
     where = f", {args.region}" if args.region else ""
-    draw_settings(runs, table, order, horizons, args.chosen, f"GRU sensitivity to settings{where}",
+    draw_settings(runs, table, order, horizons, args.chosen,
+                  f"GRU sensitivity analysis{where}: how much each setting changes validation error",
                   figures / "sensitivity_settings")
-    draw_epochs(runs, order, horizons, args.chosen, f"When the GRU stops improving{where}",
+    draw_epochs(runs, table, order, horizons, args.chosen,
+                f"GRU sensitivity analysis{where}: how long each setting keeps improving",
                 figures / "sensitivity_epochs")
-    draw_curves(curves, runs, horizons, args.chosen, f"Validation error while training{where}",
+    draw_curves(curves, runs, horizons, args.chosen,
+                f"GRU validation error while training{where}: default against the chosen setting",
                 figures / "sensitivity_curves")
     print((tables / "sensitivity.md").read_text())
 

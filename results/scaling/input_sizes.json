@@ -1,0 +1,40 @@
+{
+  "source": "/s/bach/d/under/C837736145/cs435-scaling/inputs/10year",
+  "units": "bytes; decimal GB = bytes / 1e9",
+  "method": "STM headers + retained nonblank dated lines + unchanged static metadata; no Spark rerun",
+  "windows": [
+    {
+      "measurement_rows": 17554865,
+      "observation_bytes": 482175785,
+      "years": 1,
+      "measurement_files": 5537,
+      "static_files": 233,
+      "header_bytes": 520173,
+      "static_bytes": 722835,
+      "input_bytes": 483418793,
+      "method": "reconstructed nested date subset"
+    },
+    {
+      "measurement_rows": 87619870,
+      "observation_bytes": 2385691469,
+      "years": 5,
+      "measurement_files": 5537,
+      "static_files": 233,
+      "header_bytes": 520173,
+      "static_bytes": 722835,
+      "input_bytes": 2386934477,
+      "method": "reconstructed nested date subset"
+    },
+    {
+      "measurement_rows": 173126571,
+      "observation_bytes": 4703467221,
+      "years": 10,
+      "measurement_files": 5537,
+      "static_files": 233,
+      "header_bytes": 520173,
+      "static_bytes": 722835,
+      "input_bytes": 4704710229,
+      "method": "measured retained input"
+    }
+  ]
+}

@@ -352,3 +352,15 @@ Methods and software:
 16. Loshchilov, I. and Hutter, F. (2019). Decoupled weight decay regularization. *ICLR 2019*. https://arxiv.org/abs/1711.05101 (AdamW, the GRU's optimizer)
 17. Efron, B. (1979). Bootstrap methods: another look at the jackknife. *The Annals of Statistics*, 7(1), 1–26. https://doi.org/10.1214/aos/1176344552 (our intervals resample whole stations)
 18. Apache Spark. *TorchDistributor*: distributed PyTorch training on Spark. https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.torch.distributor.TorchDistributor.html
+3. Dorigo, W. et al. (2021). The International Soil Moisture Network: serving Earth system science for over a decade. *Hydrology and Earth System Sciences*, 25, 5749–5804. https://hess.copernicus.org/articles/25/5749/2021/
+4. Leavesley, G. et al. (2008). A modeling framework for improved agricultural water supply forecasting. *AGU Fall Meeting Abstracts*, C21A-0497. (SNOTEL network, USDA NRCS: http://www.wcc.nrcs.usda.gov/)
+5. Bell, J. E. et al. (2013). U.S. Climate Reference Network soil moisture and temperature observations. *Journal of Hydrometeorology*, 14(3), 977–988. https://doi.org/10.1175/JHM-D-12-0146.1 (USCRN network, NOAA NCEI: https://www.ncei.noaa.gov/access/crn/)
+
+## Spark scalability measurements (task #13)
+
+[Benchmark report, tables and charts](doc/task13-results.md) cover 1/5/10 years
+with 1/2/4 single-core executors, plus RF fit time versus tree count.
+All 18 pipeline runs completed; source summaries and completion evidence are in
+`results/scaling/`. Run `python3 scripts/report_scaling.py` (requires matplotlib)
+to validate the saved measurements and regenerate the report and figures.
+See the report for timing boundaries, input-size provenance and limitations.

@@ -1,0 +1,6 @@
+region,step,seconds,executor_memory,started_utc
+four_corners,preprocess,91,2g,2026-12-04T09:11:05Z
+four_corners,baseline,108,2g,2026-12-04T09:12:43Z
+four_corners,random_forest,1108,2g,2026-12-04T09:39:04Z
+four_corners,rnn_export,17,2g,2026-12-04T09:57:37Z
+four_corners,evaluate,31,2g,2026-12-04T10:46:42Z

@@ -66,11 +66,8 @@ def save(path, model, panel, args, **facts):
     torch.save(dict(state=model.state_dict(), stats=panel.stats, config=vars(args), **facts), path)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("data")
-    ap.add_argument("runs")
-    ap.add_argument("--horizon", type=int, required=True, choices=(1, 3, 7))
+def add_training_options(ap):
+    """The model and optimizer settings. train_spark.py takes the same ones."""
     ap.add_argument("--seq-len", type=int, default=30)
     ap.add_argument("--hidden", type=int, default=64)
     ap.add_argument("--layers", type=int, default=1)
@@ -84,6 +81,14 @@ def main():
     ap.add_argument("--no-static", action="store_true", help="leave out the station attributes")
     ap.add_argument("--no-refit", action="store_true")
     ap.add_argument("--seed", type=int, default=435)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("data")
+    ap.add_argument("runs")
+    ap.add_argument("--horizon", type=int, required=True, choices=(1, 3, 7))
+    add_training_options(ap)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     out = Path(args.runs) / f"h{args.horizon}"
