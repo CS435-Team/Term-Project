@@ -104,6 +104,8 @@ def main():
     parser.add_argument('--networks', nargs='+', default=['SNOTEL', 'USCRN'])
     parser.add_argument('--output', help='New output URI; must not already exist')
     parser.add_argument('--min-partitions', type=int, default=4)
+    parser.add_argument('--shared-file-system', action='store_true',
+                        help='Allow file:// cluster paths verified accessible on every worker')
     parser.add_argument('--start-date', help='Inclusive UTC date, YYYY-MM-DD')
     parser.add_argument('--end-date', help='Inclusive UTC date, YYYY-MM-DD')
     args = parser.parse_args()
@@ -134,7 +136,9 @@ def main():
     spark.sparkContext.setLogLevel('WARN')
     sc = spark.sparkContext
     try:
-        if not sc.master.startswith('local') and (root.startswith('file:') or output.startswith('file:')):
+        if (not sc.master.startswith('local')
+                and (root.startswith('file:') or output.startswith('file:'))
+                and not args.shared_file_system):
             raise ValueError('Cluster runs require shared filesystem URIs, such as hdfs://, for input and output')
         jpath = spark._jvm.org.apache.hadoop.fs.Path(output)
         fs = jpath.getFileSystem(sc._jsc.hadoopConfiguration())
@@ -183,7 +187,8 @@ def main():
             raise AssertionError('Parquet readback schema/count mismatch')
         config_keys = ['spark.executor.instances', 'spark.executor.cores', 'spark.executor.memory',
                        'spark.cores.max', 'spark.driver.memory', 'spark.dynamicAllocation.enabled']
-        summary = dict(input_root=root, output=output, input_files=input_files,
+        summary = dict(shared_file_system=args.shared_file_system,
+                       input_root=root, output=output, input_files=input_files,
                        start_date_inclusive_utc=args.start_date,
                        end_date_inclusive_utc=args.end_date,
                        row_count_scope='Parsed records within requested dates, before quality filtering',
