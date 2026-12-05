@@ -1,0 +1,6 @@
+RQ1: does rf beat persistence (lower MAE)? Supported if the skill interval is above 0.
+  1-day, T1_future: skill -0.039 [-0.086, -0.000] -> REJECTED (worse)
+  1-day, T2_new_stations: skill -0.205 [-0.783, 0.090] -> NOT SUPPORTED (no clear difference)
+  1-day, T3_both: skill -0.138 [-0.643, -0.001] -> REJECTED (worse)
+
+RQ2 (scaling) comes from the runtime measurements in #13, not from this script.
