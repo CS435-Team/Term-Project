@@ -117,7 +117,31 @@ Validation MAE on rows with exact lags. **Bold** = chosen. Seconds = that settin
 - Chosen depth 5 is the shallow edge of the grid. A shallower forest was not tried and might do better.
 - Forest fits are not exactly repeatable run to run (same setting: 0.00635 vs 0.00642).
 
+## What the forest relies on
+
+Spark's feature importance for the chosen forest, summed over the inputs in each group, % (`figures/mvp/forest_importance.csv`; per input: `results/<region>/mvp/rf_importances.csv`).
+
+| Group | CO 1 d | CO 3 d | CO 7 d | FC 1 d | FC 3 d | FC 7 d |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| past soil moisture | 43.2 | 61.1 | 70.1 | 59.2 | 75.0 | 76.3 |
+| rain | 19.3 | 7.1 | 0.8 | 6.1 | 0.5 | 0.2 |
+| air temperature | 14.0 | 6.9 | 4.7 | 18.4 | 6.1 | 2.0 |
+| soil temperature | 7.1 | 4.2 | 3.5 | 4.1 | 3.7 | 3.2 |
+| snow | 5.1 | 4.1 | 1.3 | 4.2 | 2.0 | 0.9 |
+| time of year | 6.2 | 6.0 | 7.6 | 5.9 | 10.2 | 13.7 |
+| station attributes | 5.1 | 10.5 | 12.1 | 2.1 | 2.5 | 3.6 |
+
+![forest importance](../figures/mvp/forest_importance.png)
+
+- Past soil moisture dominates and grows with the horizon.
+- Weather only matters for tomorrow: rain and air temperature fade to almost nothing by 7 days. Nothing in the inputs says what the weather will do in between.
+- Time of year fills in at longer horizons, most on Four Corners.
+- Station attributes get 3 to 4 times the weight on Colorado (33 training stations) that they get on Four Corners (163). Same pattern as the GRU sweep: with few stations the model uses attributes to tell stations apart.
+- Importance = gain of each split weighted by the rows reaching it, averaged over trees. Correlated inputs share credit, so read groups, not single inputs. One forest per horizon, no spread.
+
 ## Reproduce
 
 - `pipeline/mvp.sh REGION all`, then `MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate` (see `pipeline/README.md`).
-- `python pipeline/jobs/figures.py results figures/mvp` writes `timings.csv` and the forest grid figures; with `--initial-timings REGION=runs.csv` it also draws `timing_by_stage`. No Spark.
+- Settings these runs used: `HORIZONS="1 3 7"`, `REFIT=1`, dates 2016-12-01 to 2026-11-30, executor memory 2g, `SAVE_MODEL=0`.
+- `SAVE_MODEL` (default 0): the fitted forests are not kept, so the runs here have no saved model. `SAVE_MODEL=1 pipeline/mvp.sh REGION random_forest` keeps each final forest on HDFS (`rf_model_h<H>/forest`, with its input steps in `rf_model_h<H>/preparation`) and writes every split to `results/<region>/mvp/rf_splits.csv`. Small for these forests (depth 5: under 1 MB per horizon). Needs the forest step run again, and a refit forest will not match the reported one exactly.
+- `python pipeline/jobs/figures.py results figures/mvp` writes `timings.csv`, the forest grid figures, `forest_importance` and the all-model figures (`models_*`); with `--initial-timings REGION=runs.csv` it also draws `timing_by_stage`. No Spark.

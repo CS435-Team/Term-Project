@@ -25,12 +25,14 @@ SEASON = {12: "DJF", 1: "DJF", 2: "DJF", 3: "MAM", 4: "MAM", 5: "MAM",
 class Panel:
     """values[station, day, variable] with NaN where there is no reading, plus model inputs.
 
+    path: the rnn_daily/ folder, or that table as a pandas frame.
     stats: normalization means and stds. None when training (computed from training
     stations before the gap week); the checkpoint's when predicting.
     """
 
     def __init__(self, path, stats=None):
-        df = pd.read_parquet(path)
+        # `path` may also be the table itself, as a pandas frame (train_spark.py passes one).
+        df = path.copy() if isinstance(path, pd.DataFrame) else pd.read_parquet(path)
         df["date"] = pd.to_datetime(df["date"])
         self.days = pd.date_range(df["date"].min(), df["date"].max(), freq="D")
         self.stations = (df.drop_duplicates(["network", "station"])

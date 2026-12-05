@@ -6,6 +6,7 @@ Needs to exist already:
     spark-submit --driver-memory 4g pipeline/jobs/random_forest.py DATA RESULTS
                  [--horizons 1 3 7] [--lag-policy fill|strict] [--no-static]
                  [--trees 50 100 200] [--depths 5 10 15] [--max-memory-mb 256] [--no-refit]
+                 [--save-model]
 
 Three variants, named after their options. Each writes its own files, so they can be
 scored together:
@@ -19,6 +20,13 @@ Writes, for variant V:
     RESULTS/V_metrics.csv       forest and persistence on the same days, per horizon and group
     RESULTS/V_importances.csv   which inputs the chosen forest leaned on
     RESULTS/V_run.json
+and, with --save-model (off by default: nothing downstream needs the model):
+    DATA/V_model_h<H>/forest         the forest that predicts the test groups, in Spark's own
+                                     format (RandomForestRegressionModel.load reads it back)
+    DATA/V_model_h<H>/preparation    the fitted input steps that go with it (PipelineModel.load)
+    RESULTS/V_splits.csv             every node of those forests: tree, children, the input and
+                                     threshold it splits on, gain, rows reaching it. For
+                                     looking at what the trees do without Spark.
 
 How it works:
     - The forest predicts the CHANGE in moisture since the newest known day; that day's
@@ -188,6 +196,43 @@ def choose_best_forest(train_ready, selection_ready, bins, args, horizon, grid_l
     return best
 
 
+MOST_NODES_LISTED = 200_000        # a deep forest has millions of nodes; the CSV is for small ones
+
+
+def save_model(spark, forest, preparation, input_names, folder, horizon):
+    """Save the forest and its input steps, and return its nodes as rows for V_splits.csv.
+    The node table is read back from the saved model: PySpark does not expose the nodes of a
+    fitted tree, the saved format does. Listing the nodes is an extra: if it fails, the
+    model is still saved and the run goes on."""
+    forest.save(f"{folder}/forest")
+    preparation.save(f"{folder}/preparation")
+    if forest.totalNumNodes > MOST_NODES_LISTED:
+        print(f"  h{horizon}: {forest.totalNumNodes} nodes, too many to list in the splits table", flush=True)
+        return []
+    try:
+        node, split = "nodeData.", "nodeData.split."
+        nodes = (spark.read.parquet(f"{folder}/forest/data")
+                 .select("treeID", node + "id", node + "leftChild", node + "rightChild",
+                         split + "featureIndex", split + "leftCategoriesOrThreshold", split + "numCategories",
+                         node + "gain", node + "impurity", node + "rawCount", node + "prediction")
+                 .orderBy("treeID", "id").collect())
+    except Exception as problem:        # the saved layout is Spark's own and may change between versions
+        print(f"  h{horizon}: model saved, but its nodes could not be listed: {problem}", flush=True)
+        return []
+    rows = []
+    for n in nodes:
+        is_leaf = n["leftChild"] < 0
+        by_category = not is_leaf and n["numCategories"] >= 0
+        values = [] if is_leaf else list(n["leftCategoriesOrThreshold"])
+        rows.append([horizon, n["treeID"], n["id"], n["leftChild"], n["rightChild"],
+                     "" if is_leaf else input_names[n["featureIndex"]],
+                     "" if is_leaf or by_category else f"{values[0]:.6g}",          # goes left when input <= threshold
+                     " ".join(f"{v:g}" for v in values) if by_category else "",     # category numbers that go left
+                     "" if is_leaf else f"{n['gain']:.6g}", f"{n['impurity']:.6g}", n["rawCount"],
+                     f"{n['prediction']:.6g}"])
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("data")
@@ -199,6 +244,7 @@ def main():
     parser.add_argument("--depths", type=int, nargs="+", default=[5, 10, 15])
     parser.add_argument("--max-memory-mb", type=int, default=256)
     parser.add_argument("--no-refit", action="store_true")
+    parser.add_argument("--save-model", action="store_true", help="keep the fitted forests and list their splits")
     args = parser.parse_args()
     data, results = args.data.rstrip("/"), args.results.rstrip("/")
 
@@ -209,9 +255,11 @@ def main():
     spark = start_spark(f"ismn-{variant}")
     stop_if_missing(spark, [f"{data}/features_h{h}" for h in args.horizons])
     stop_if_present(spark, [f"{data}/{variant}_predictions_h{h}" for h in args.horizons])
+    if args.save_model:
+        stop_if_present(spark, [f"{data}/{variant}_model_h{h}" for h in args.horizons])
     log = RunLog(spark, dict(vars(args), variant=variant, number_inputs=numbers, category_inputs=categories))
 
-    grid_log, metrics, importances = [], [], []
+    grid_log, metrics, importances, splits = [], [], [], []
     for horizon in args.horizons:
         rows = load_rows(spark, f"{data}/features_h{horizon}", numbers, categories, usable_flag).cache()
         counts = {row["group"]: (row["rows"], row["rows_with_gaps"]) for row in
@@ -246,9 +294,12 @@ def main():
             final_preparation, final_forest = preparation, best["forest"]
         else:
             train_and_validation = train.unionByName(validation)
-            final_preparation, _, bins = learn_input_preparation(train_and_validation, numbers, categories)
+            final_preparation, input_names, bins = learn_input_preparation(train_and_validation, numbers, categories)
             final_forest = fit_forest(prepare_for_training(final_preparation, train_and_validation),
                                       best["trees"], best["depth"], bins, args.max_memory_mb)
+        if args.save_model:
+            splits += save_model(spark, final_forest, final_preparation, input_names,
+                                 f"{data}/{variant}_model_h{horizon}", horizon)
         test_predictions = add_forest_prediction(final_forest, prepare_for_prediction(final_preparation, test))
         predictions = predictions.unionByName(test_predictions).drop("features").cache()
 
@@ -280,6 +331,10 @@ def main():
               ["horizon", "cell", "model", "n", "mae", "rmse", "bias", "skill_vs_persistence"],
               sorted(metrics, key=lambda row: (row[0], row[1], row[2])))
     write_csv(f"{results}/{variant}_importances.csv", ["horizon", "feature", "importance"], importances)
+    if splits:
+        write_csv(f"{results}/{variant}_splits.csv",
+                  ["horizon", "tree", "node", "left_child", "right_child", "feature", "threshold",
+                   "categories_left", "gain", "impurity", "rows", "prediction"], splits)
     log.save(f"{results}/{variant}_run.json")
 
 

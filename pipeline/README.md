@@ -12,7 +12,8 @@ pipeline/
   jobs/             the Spark jobs the launchers submit
   rnn/
     setup_env.sh  run.sh  sweep.sh  top.sh      run on a machine with a GPU
-    jobs/           export (Spark), training, prediction, report, comparison, sensitivity
+    jobs/           export (Spark), training, prediction, report, comparison, sensitivity;
+                    train_spark.py trains the same GRU on the Spark executors
 ```
 
 Nothing here names a machine, a login or a home folder. Every location is either worked out
@@ -36,11 +37,12 @@ pipeline/mvp.sh REGION all
 | `START_DATE`, `END_DATE` | inclusive window | 2016-12-01 to 2026-11-30 |
 | `HORIZONS` | forecast distances in days | `1 3 7` |
 | `DRIVER_MEMORY`, `EXECUTOR_MEMORY`, `SPARK_OPTS` | passed to spark-submit | `4g`, `2g`, none |
+| `SAVE_MODEL` | `1` keeps each fitted forest on HDFS and lists its splits in `rf_splits.csv` | `0` (not saved) |
 
 - Data goes to `$HDFS_ROOT/mvp/REGION/`.
 - Small tables, timings (`steps.csv`) and logs go to `results/REGION/mvp/` beside the code.
-- `python pipeline/jobs/figures.py results figures/mvp` (laptop, no Spark) writes `timings.csv`
-  and the forest grid figures from those tables.
+- `python pipeline/jobs/figures.py results figures/mvp` (laptop, no Spark) writes `timings.csv`,
+  the forest grid figures and the forest importance figure from those tables.
 - `pipeline/run.sh` also takes `WORK_ROOT`: a folder every worker can see, for the initial
   forest scripts' models. Default: two levels above the code.
 
@@ -88,8 +90,30 @@ Parquet table; the GPU machine trains and predicts; the predictions go back for 
 
 - `sweep.sh REGION HORIZON` tries a list of settings with several seeds, validation only.
 - `top.sh REGION` trains the best of those in full, each into `runs/REGION_<name>/`.
-- `jobs/report.py`, `jobs/compare.py` and `jobs/sensitivity.py` (the sweep) turn fetched runs
+- `jobs/report.py`, `jobs/compare.py` and `jobs/sensitivity.py` (the sweep; `--top 5` shows the 5 best settings) turn fetched runs
   into tables and figures. They need pandas, pyarrow and matplotlib, and neither Spark nor a GPU.
+
+### The GRU trained on Spark
+
+`pipeline/mvp.sh REGION rnn_spark` trains the same model on the cluster instead of a GPU box:
+Spark's `TorchDistributor` starts `RNN_PROCESSES` training processes on the executors, each
+computes the gradient on its share of every batch, and the gradients are averaged
+(`jobs/train_spark.py` explains the method). No copying to another machine: it reads
+`rnn_daily` from HDFS and writes `gru_spark_predictions_h<H>` beside the other models.
+
+```bash
+pipeline/mvp.sh REGION rnn_export
+PYSPARK_PYTHON=/path/every/node/sees/venv/bin/python RNN_PROCESSES=4 \
+    TRAIN_OPTS="--loss mae --no-static" pipeline/mvp.sh REGION rnn_spark
+EVAL_SETS="baseline rf gru gru_spark" MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate
+```
+
+- The Python named by `PYSPARK_PYTHON` must exist at that path on the driver and every
+  worker, with `torch` (a CPU build is enough), `numpy`, `pandas` and `pyarrow`.
+- Each process needs a free executor slot at the same moment, so `RNN_PROCESSES` cannot
+  exceed the cluster's free cores. `RNN_PROCESSES=1` is the one-process baseline for timing.
+- The run folder `results/REGION/mvp/gru_spark/` has the same layout as a GPU run, so
+  `jobs/report.py` and `jobs/compare.py` read it.
 
 Where the results are and what they show: `results/README.md`, `doc/gru-notes.md`,
 `doc/mvp-notes.md`.

@@ -20,6 +20,8 @@
 #   rf_strict       the forest with exact lags only (model "rf_strict")
 #   rf_no_static    the forest without station attributes (model "rf_no_static")
 #   rnn_export      pipeline/rnn/jobs/export.py      the small table for the GPU box
+#   rnn_spark       pipeline/rnn/jobs/train_spark.py the GRU trained on the executors (model "gru_spark");
+#                                               needs rnn_export, and torch in the executors' Python
 #   evaluate        scripts/evaluate.py         every model present, scored on the days all of
 #                                               them predicted -> results/<region>/mvp/eval/
 #                                               Never skipped: rerun it when a model is added.
@@ -30,6 +32,10 @@
 # Settings (environment):
 #   HORIZONS          default "1 3 7"
 #   REFIT             default 1: refit the chosen settings on train + validation for the test groups
+#   RNN_PROCESSES     default 4: training processes for rnn_spark, one executor slot each
+#   TRAIN_OPTS        options for the GRU in rnn_spark, e.g. "--loss mae --no-static"
+#   SAVE_MODEL        default 0. 1 keeps each fitted forest under the region's HDFS folder as
+#                     <variant>_model_h<H> and lists its splits in results (<variant>_splits.csv)
 #   RAW               default $HDFS_ROOT/<region>/raw   (holds NETWORK/STATION/*.stm)
 #   NETWORKS          default "SNOTEL USCRN"
 #   START_DATE, END_DATE   inclusive; default 2016-12-01 to 2026-11-30 (ten years); "" = no limit.
@@ -48,7 +54,7 @@
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-    sed -n '2,47p' "${BASH_SOURCE[0]}" >&2
+    sed -n '2,53p' "${BASH_SOURCE[0]}" >&2
     exit 2
 fi
 REGION="$1"
@@ -179,8 +185,9 @@ baseline() {
 forest() {    # forest STEP_NAME VARIANT [options for random_forest.py...]
     local name="$1" variant="$2"; shift 2
     local refit=(); [[ "${REFIT:-1}" == 1 ]] || refit=(--no-refit)
+    local keep=(); [[ "${SAVE_MODEL:-0}" == 1 ]] && keep=(--save-model)
     run_step "$name" "$DATA/${variant}_predictions_h" \
-        pipeline/jobs/random_forest.py "$DATA" "$RESULTS" --horizons $HORIZONS "${refit[@]}" "$@"
+        pipeline/jobs/random_forest.py "$DATA" "$RESULTS" --horizons $HORIZONS "${refit[@]}" "${keep[@]}" "$@"
 }
 random_forest() { forest random_forest rf; }                         # filled lags, the default
 rf_strict()     { forest rf_strict rf_strict --lag-policy strict; }
@@ -206,6 +213,13 @@ evaluate() {
     timed evaluate "${SUBMIT[@]}" scripts/evaluate.py "$RESULTS/$EVAL_NAME" "${folders[@]}" "${options[@]}"
 }
 
+# shellcheck disable=SC2086   # HORIZONS and TRAIN_OPTS are space-separated lists, split on purpose
+rnn_spark() {
+    run_step rnn_spark "$DATA/gru_spark_predictions_h" \
+        pipeline/rnn/jobs/train_spark.py "$DATA" "$RESULTS/gru_spark" --horizons $HORIZONS \
+        --processes "${RNN_PROCESSES:-4}" ${TRAIN_OPTS:-}
+}
+
 rnn_export() {
     if exists "$DATA/rnn_daily/_SUCCESS"; then echo "skip rnn_export: output is complete"; return 0; fi
     echo "+ ${SUBMIT[*]} pipeline/rnn/jobs/export.py $INGEST $DATA"
@@ -226,7 +240,8 @@ case "$STEP" in
     rf_strict)     rf_strict ;;
     rf_no_static)  rf_no_static ;;
     rnn_export)    rnn_export ;;
+    rnn_spark)     rnn_spark ;;
     evaluate)      evaluate ;;
     all|plan)      ingest; preprocess; baseline; random_forest ;;
-    *) echo "error: unknown step '$STEP' (ingest preprocess baseline random_forest rf_strict rf_no_static rnn_export evaluate all plan)" >&2; exit 2 ;;
+    *) echo "error: unknown step '$STEP' (ingest preprocess baseline random_forest rf_strict rf_no_static rnn_export rnn_spark evaluate all plan)" >&2; exit 2 ;;
 esac
