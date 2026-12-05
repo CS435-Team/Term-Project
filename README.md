@@ -6,7 +6,20 @@
 
 Authors: Amber Ferrell, Connor Boyce, Lena Gray
 
-> This README is based on our project proposal. Setup and usage instructions will be added as the pipeline is built.
+## Reproduce the software
+
+Start with [setup, data download, stage commands and expected outputs](doc/software-deliverable.md).
+The existing launchers and model options are described in [pipeline/README.md](pipeline/README.md).
+Core dependencies are pinned in [requirements.txt](requirements.txt); copy
+[config/project.env.example](config/project.env.example) for a reusable run configuration.
+
+For a small Colorado ingestion smoke run (no full model retraining):
+
+```bash
+bash scripts/demo_colorado.sh
+```
+
+The original proposal follows below; final results are indexed in [results/README.md](results/README.md).
 
 ## Table of Contents
 
@@ -62,7 +75,7 @@ PYSPARK_PYTHON="$(command -v python)" spark-submit \
   "$HOME/cs435-project-daily/20261203T235510532993Z"
 ```
 
-See [task #5 results](doc/task5-results.md) for confirmed cleaning rules,k
+See [task #5 results](doc/task5-results.md) for confirmed cleaning rules,
 Colorado and Southwest inputs, output paths, funnels and verification results.
 
 ## Introduction: Problem Formulation

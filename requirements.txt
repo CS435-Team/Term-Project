@@ -1,0 +1,6 @@
+# Core Spark evaluation and report dependencies, observed on Helena.
+# Spark itself is supplied by SPARK_HOME (4.1.1); do not install another pyspark.
+numpy==2.1.2
+pandas==2.3.1
+matplotlib==3.11.2
+# Optional GPU GRU dependencies are documented in pipeline/README.md.
