@@ -21,6 +21,7 @@ Same rules as the team's clean_daily_spark.py (--sensor-policy concatenate) and
 jobs/build_features.py, without their funnel counts and quality reports.
 """
 import argparse
+import os
 import json
 import math
 
@@ -35,16 +36,17 @@ SPLIT_FILE = CODE_FOLDER / "splits" / "stations.json"
 SHORT_NAME = {"soil_moisture": "sm", "soil_temperature": "ts", "air_temperature": "ta",
               "precipitation": "p", "snow_depth": "sd", "snow_water_equivalent": "sweq"}
 SOIL_VARIABLES = ("soil_moisture", "soil_temperature")
-MOISTURE_MAX = 0.6
-TEMPERATURE_MIN, TEMPERATURE_MAX = -60.0, 60.0
-HOURS_NEEDED_PER_DAY = 20
+MOISTURE_MAX = float(os.environ.get("MOISTURE_MAX", "0.6"))
+TEMPERATURE_MIN = float(os.environ.get("TEMPERATURE_MIN", "-60"))
+TEMPERATURE_MAX = float(os.environ.get("TEMPERATURE_MAX", "60"))
+HOURS_NEEDED_PER_DAY = int(os.environ.get("MIN_HOURS", "20"))
 ONE_SERIES = STATION + ["variable", "layer_from", "layer_to"]
 
 # Feature rules
 TARGET = "sm_mean"
 LAGS = (1, 3, 7)
 LAGGED_COLUMNS = {"sm_mean": LAGS, "ts_mean": LAGS, "ta_mean": LAGS, "sd_mean": (1,), "sweq_mean": (1,)}
-FILL_REACH = {3: 3, 7: 3}           # a filled moisture lag may look this many extra days back
+FILL_REACH = {3: int(os.environ.get("FILL_REACH_DAYS", "3")), 7: int(os.environ.get("FILL_REACH_DAYS", "3"))}           # a filled moisture lag may look this many extra days back
 RAIN = "p_sum"
 RAIN_TOTAL_DAYS = (1, 3, 7)
 SNOW_LAGS = ("sd_mean_lag1", "sweq_mean_lag1")
@@ -302,6 +304,15 @@ def main():
     parser.add_argument("--start-date", help="first day to keep, YYYY-MM-DD (default: no limit)")
     parser.add_argument("--end-date", help="last day to keep, YYYY-MM-DD (default: no limit)")
     args = parser.parse_args()
+    if not math.isfinite(MOISTURE_MAX) or not 0 < MOISTURE_MAX <= 1:
+        parser.error("MOISTURE_MAX must be finite and in (0, 1]")
+    if not (math.isfinite(TEMPERATURE_MIN) and math.isfinite(TEMPERATURE_MAX)
+            and TEMPERATURE_MIN < 0 < TEMPERATURE_MAX):
+        parser.error("Temperature limits must be finite and bracket zero")
+    if not 20 <= HOURS_NEEDED_PER_DAY <= 24:
+        parser.error("MIN_HOURS must be between 20 and 24")
+    if any(v < 0 or v > 3 for v in FILL_REACH.values()):
+        parser.error("FILL_REACH_DAYS must be between 0 and 3")
     ingest, data = args.ingest.rstrip("/"), args.data.rstrip("/")
 
     spark = start_spark("ismn-preprocess")
@@ -309,7 +320,12 @@ def main():
     stop_if_missing(spark, [f"{ingest}/station_locations", f"{ingest}/station_metadata",
                             f"{ingest}/measurements"])
     stop_if_present(spark, feature_folders + [f"{data}/daily_wide"])
-    log = RunLog(spark, vars(args))
+    log = RunLog(spark, dict(
+        vars(args), moisture_max=MOISTURE_MAX,
+        temperature_min=TEMPERATURE_MIN, temperature_max=TEMPERATURE_MAX,
+        min_hours=HOURS_NEEDED_PER_DAY, fill_reach=FILL_REACH,
+        split_file=str(SPLIT_FILE), gap_start=GAP_START, test_start=TEST_START,
+    ))
 
     hourly = spark.read.parquet(f"{ingest}/measurements")
     # The same years for every region, whatever its hourly table holds. Times are UTC.

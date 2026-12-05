@@ -63,6 +63,15 @@ STEP="$2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODE_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$CODE_ROOT"
+PROJECT_CONFIG="${PROJECT_CONFIG:-$CODE_ROOT/local/project.env}"
+if [[ -f "$PROJECT_CONFIG" ]]; then
+    set -a
+    source "$PROJECT_CONFIG"
+    set +a
+elif [[ -n "${PROJECT_CONFIG_REQUIRED:-}" ]]; then
+    echo "Missing config: $PROJECT_CONFIG" >&2
+    exit 1
+fi
 
 HORIZONS="${HORIZONS:-1 3 7}"
 HDFS_ROOT="${HDFS_ROOT:-hdfs:///ismn}"
@@ -155,7 +164,7 @@ ingest() {
     local dates=()
     [[ -n "$START_DATE" ]] && dates+=(--start-date "$START_DATE")
     [[ -n "$END_DATE" ]] && dates+=(--end-date "$END_DATE")
-    local job=(parse_raw_spark.py --input-root "$RAW" --networks $NETWORKS --output "$INGEST"
+    local job=(src/ingest.py --input-root "$RAW" --networks $NETWORKS --output "$INGEST"
                --min-partitions 24 "${dates[@]}")
     echo "+ ${SUBMIT[*]} ${job[*]}"
     [[ $PLAN -eq 1 ]] && return 0
@@ -175,19 +184,19 @@ preprocess() {
     [[ -n "$START_DATE" ]] && dates+=(--start-date "$START_DATE")
     [[ -n "$END_DATE" ]] && dates+=(--end-date "$END_DATE")
     run_step preprocess "$DATA/features_h" \
-        pipeline/jobs/preprocess.py "$INGEST" "$DATA" "$RESULTS" --horizons $HORIZONS "${dates[@]}"
+        src/preprocess.py "$INGEST" "$DATA" "$RESULTS" --horizons $HORIZONS "${dates[@]}"
 }
 baseline() {
     local refit=(); [[ "${REFIT:-1}" == 1 ]] && refit=(--refit-on-val)
     run_step baseline "$DATA/baseline_predictions_h" \
-        pipeline/jobs/baseline.py "$DATA" "$RESULTS" --horizons $HORIZONS "${refit[@]}"
+        src/train_baselines.py "$DATA" "$RESULTS" --horizons $HORIZONS "${refit[@]}"
 }
 forest() {    # forest STEP_NAME VARIANT [options for random_forest.py...]
     local name="$1" variant="$2"; shift 2
     local refit=(); [[ "${REFIT:-1}" == 1 ]] || refit=(--no-refit)
     local keep=(); [[ "${SAVE_MODEL:-0}" == 1 ]] && keep=(--save-model)
     run_step "$name" "$DATA/${variant}_predictions_h" \
-        pipeline/jobs/random_forest.py "$DATA" "$RESULTS" --horizons $HORIZONS "${refit[@]}" "${keep[@]}" "$@"
+        src/train_rf.py "$DATA" "$RESULTS" --horizons $HORIZONS --trees ${RF_TREES:-50 100 200} --depths ${RF_DEPTHS:-5 10 15} --max-memory-mb "${RF_MAX_MEMORY_MB:-256}" "${refit[@]}" "${keep[@]}" "$@"
 }
 random_forest() { forest random_forest rf; }                         # filled lags, the default
 rf_strict()     { forest rf_strict rf_strict --lag-policy strict; }
@@ -208,9 +217,9 @@ evaluate() {
     if [[ ${#folders[@]} -eq 0 ]]; then echo "stop: no prediction folders under $DATA" >&2; [[ $PLAN -eq 1 ]] && return 0; exit 1; fi
     local options=(--main "${MAIN_MODEL:-rf}")
     [[ " $EVAL_SETS " == *" rf_no_static "* ]] && options+=(--ablation rf_no_static)
-    echo "+ ${SUBMIT[*]} scripts/evaluate.py $RESULTS/$EVAL_NAME ${folders[*]} ${options[*]}"
+    echo "+ ${SUBMIT[*]} src/evaluate.py $RESULTS/$EVAL_NAME ${folders[*]} ${options[*]}"
     [[ $PLAN -eq 1 ]] && return 0
-    timed evaluate "${SUBMIT[@]}" scripts/evaluate.py "$RESULTS/$EVAL_NAME" "${folders[@]}" "${options[@]}"
+    timed evaluate "${SUBMIT[@]}" src/evaluate.py "$RESULTS/$EVAL_NAME" "${folders[@]}" "${options[@]}"
 }
 
 # shellcheck disable=SC2086   # HORIZONS and TRAIN_OPTS are space-separated lists, split on purpose

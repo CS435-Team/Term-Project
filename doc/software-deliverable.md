@@ -138,13 +138,39 @@ model-grid timings, and shared-cluster limitations. Those timings are for the
 original ingest/clean jobs; they are not a measured duration for the full MVP/GRU
 workflow. The launcher records new stage durations rather than promising them.
 
-The current implementation intentionally retains existing paths referenced by
-completed experiments: root ingest/clean scripts, `pipeline/jobs/`, `jobs/`, and
-`scripts/`. **The issue's requested `src/` reorganization remains outstanding.**
-This contribution documents the existing layout rather than moving production
-entry points during the final report handoff. The environment example centralizes
-launcher settings; scientific cleaning/split constants remain in the existing
-jobs. There are no tracked root `package.json` or `index.html` demo artifacts.
+## Source entry points and configuration
+
+The launcher invokes src/ingest.py, src/preprocess.py,
+src/train_baselines.py, src/train_rf.py and src/evaluate.py.
+Preprocess combines cleaning and features. These entry points delegate to
+the tested implementations, which remain in their existing locations.
+This provides src/ entry points, not a complete relocation of implementation.
+
+The launcher automatically loads PROJECT_CONFIG (default local/project.env).
+Copy config/project.env.example and edit it. Only use trusted shell config
+files. Assignments in the file override inherited environment values.
+
+Config includes paths, resources, dates, horizons, networks, refitting,
+model saving, RF trees/depths/memory, cleaning thresholds and fill reach.
+Cleaning bounds are validated and recorded in preprocessing run metadata.
+The committed station split and other scientific constants remain in source.
+Custom-config argument propagation and all five entry-point help checks passed.
+
+## Full Colorado workflow demo
+
+Run:
+    bash scripts/demo_full_colorado.sh COLORADO_RAW_ROOT NEW_OUTPUT_DIRECTORY
+
+Requires downloaded Colorado data with moisture and temperature observations.
+Uses real July 2025 and July 2026 data and the original station split.
+Runs ingestion, cleaning/features, baselines, H1 RF and shared-row evaluation.
+RF uses 10 trees/depth 3; Spark uses local[2], 4 GiB driver and four shuffle
+partitions. Settings are saved in the output project.env.
+
+Verified on Helena in 127 seconds. Five models were scored on shared rows:
+validation 198; T1_future 747; T2_new_stations 171; T3_both 214 per model.
+Evidence: results/demo/colorado-full/. These are demonstration scores,
+not final report results. Existing output directories are rejected.
 
 Validation on Helena (2026-12-04): the ingestion demo completed in **26 seconds**
 with Spark 4.1.1, **51,077 measurement rows** and **19 station rows**. All four
