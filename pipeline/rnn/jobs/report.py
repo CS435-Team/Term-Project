@@ -112,7 +112,7 @@ def tidy(ax):
 def save(figure, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     for extension in ("png", "svg"):
-        figure.savefig(path.with_suffix(f".{extension}"), dpi=200, bbox_inches="tight", facecolor="white")
+        figure.savefig(path.with_suffix(f".{extension}"), dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(figure)
 
 
@@ -131,15 +131,15 @@ def draw_training_curve(run, summary, title, path):
              markeredgecolor=colour, markeredgewidth=2)
     top.annotate(f"kept: epoch {int(best['epoch'])}, {best['val_mae']:.5f}", (best["epoch"], best["val_mae"]),
                  xytext=(0, -16), textcoords="offset points", ha="center", fontsize=9, color=INK)
-    top.set_ylabel("validation MAE (m³/m³)", color=INK, fontsize=10)
+    top.set_ylabel("validation MAE (m³/m³)", color=MUTED, fontsize=10)
     top.set_ylim(min(log["val_mae"].min(), persistence) * 0.94, max(log["val_mae"].max(), persistence) * 1.05)
 
     bottom.plot(log["epoch"], log["train_loss"], color=colour, linewidth=2, marker="o", markersize=4)
-    bottom.set_ylabel(f"training loss ({summary['loss']},\nnormalized change)", color=INK, fontsize=10)
-    bottom.set_xlabel("epoch", color=INK, fontsize=10)
+    bottom.set_ylabel(f"training loss ({summary['loss']},\nnormalized change)", color=MUTED, fontsize=10)
+    bottom.set_xlabel("epoch", color=MUTED, fontsize=10)
     for ax in (top, bottom):
         tidy(ax)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
     top.set_title("Training loss keeps falling; validation error levels off, so training stops",
                   loc="left", fontsize=9.5, color=MUTED)
     figure.tight_layout()
@@ -172,16 +172,16 @@ def draw_skill_by_group(by_group, others, horizon, title, path):
     ax.axvline(0, color=INK, linewidth=1)
     ax.set_yticks(range(len(GROUPS)), [label for _, label in GROUPS], fontsize=9, color=INK)
     ax.invert_yaxis()
-    ax.set_xlabel("skill vs persistence (% lower MAE); right of zero is better", color=INK, fontsize=10)
+    ax.set_xlabel("skill vs persistence (% lower MAE); right of zero is better", color=MUTED, fontsize=10)
     tidy(ax)
     ax.grid(axis="y", visible=False)
     if len(models) > 1:
         ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=len(models), frameon=False,
                   fontsize=9, labelcolor=INK, handletextpad=0.3, columnspacing=1.4)
-    figure.suptitle(title, x=0.02, y=1.0, ha="left", fontsize=12, color=INK, fontweight="bold")
+    figure.suptitle(title, x=0.01, y=1.0, ha="left", fontsize=12, color=INK)
     note = ("Lines: 95% intervals from resampling stations."
             + (" Other models: scored on their own shared rows, not the GRU's." if len(models) > 1 else ""))
-    figure.text(0.02, -0.02, note, fontsize=8.5, color=MUTED, ha="left")
+    figure.text(0.01, -0.02, note, fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
 
@@ -197,15 +197,15 @@ def draw_by_station(by_station, title, path):
         ax.plot([r["persistence_mae"] for r in rows], [r["gru_mae"] for r in rows], linestyle="none",
                 marker="o", markersize=8, color=colour, markeredgecolor="white", markeredgewidth=1.5, alpha=0.9)
         better = sum(r["gru_mae"] < r["persistence_mae"] for r in rows)
-        ax.set_title(f"{label}\nGRU better at {better} of {len(rows)} stations", fontsize=9, color=INK, loc="left")
+        ax.set_title(f"{label}\nGRU better at {better} of {len(rows)} stations", fontsize=9.5, color=INK, loc="left")
         ax.set_xlim(0, limit), ax.set_ylim(0, limit)
         ax.set_aspect("equal")
-        ax.set_xlabel("persistence MAE", color=INK, fontsize=9)
+        ax.set_xlabel("persistence MAE", color=MUTED, fontsize=9)
         tidy(ax)
-    axes[0].set_ylabel("GRU MAE (m³/m³)", color=INK, fontsize=9)
+    axes[0].set_ylabel("GRU MAE (m³/m³)", color=MUTED, fontsize=9)
     axes[0].annotate("equal error", (limit * 0.62, limit * 0.62), xytext=(4, -12), textcoords="offset points",
                      fontsize=8, color=MUTED, rotation=45)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
     figure.tight_layout()
     save(figure, path)
 
@@ -236,15 +236,15 @@ def draw_skill_by_horizon(all_groups, others_by_horizon, title, path):
                     markeredgecolor="white", markeredgewidth=1.5, label=name)
         ax.axhline(0, color=INK, linewidth=1)
         ax.set_xticks(range(len(horizons)), [f"{h} day" + ("s" if h > 1 else "") for h in horizons])
-        ax.set_title(label, fontsize=9, color=INK, loc="left")
+        ax.set_title(label, fontsize=9.5, color=INK, loc="left")
         ax.set_ylim(-25, 40)                        # wider intervals run off the panel; see the tables
         tidy(ax)
         ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("skill vs persistence (% lower MAE)", color=INK, fontsize=9)
+    axes[0].set_ylabel("skill vs persistence (% lower MAE)", color=MUTED, fontsize=9)
     axes[0].legend(loc="lower left", frameon=False, fontsize=9, labelcolor=INK)
-    figure.suptitle(title, x=0.02, ha="left", fontsize=12, color=INK, fontweight="bold")
-    figure.text(0.02, -0.03, "Bars: 95% intervals from resampling stations, cut off at the panel edge. "
-                "Other models: scored on their own shared rows, not the GRU's.", fontsize=8.5, color=MUTED, ha="left")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    figure.text(0.01, -0.03, "Bars: 95% intervals from resampling stations, cut off at the panel edge. "
+                "Other models: scored on their own shared rows, not the GRU's.", fontsize=8, color=MUTED, ha="left")
     figure.tight_layout()
     save(figure, path)
 

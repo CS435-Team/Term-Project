@@ -15,7 +15,7 @@ Two regions (Colorado 58 stations, Four Corners 233), horizons 1, 3 and 7 days. 
 
 ## Final comparison on shared rows (scored on Spark)
 
-`MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate`: `scripts/evaluate.py` over baselines, forest and tuned GRU, only rows every model predicted. Tables in `results/<region>/mvp/eval/`, figures in `figures/mvp/<region>/eval/`. Scoring took 43 s (Colorado) and 31 s (Four Corners).
+`MAIN_MODEL=gru pipeline/mvp.sh REGION evaluate`: `scripts/evaluate.py` over baselines, forest and tuned GRU, only rows every model predicted. Tables in `results/<region>/mvp/eval/`; both regions in one figure: `figures/mvp/models_skill_by_horizon` (per region, from the team's script: `figures/mvp/<region>/eval/`). Scoring took 43 s (Colorado) and 31 s (Four Corners).
 
 Skill vs persistence (% lower MAE), 95% interval from resampling stations. Known stations in 2026:
 
@@ -25,6 +25,18 @@ Skill vs persistence (% lower MAE), 95% interval from resampling stations. Known
 | Huber | 13.2 | 9.5 | 6.9 | 11.7 | 8.6 | 4.2 |
 | random forest | 9.1 | 4.7 | 3.4 | 10.8 | 8.5 | 6.4 |
 | GRU (tuned) | 25.8 [23.4, 28.2] | 18.6 [15.7, 21.6] | 10.6 [8.5, 12.7] | 30.4 [29.1, 31.7] | 22.6 [21.3, 23.8] | 11.1 [9.8, 12.4] |
+
+![all models, both regions](../figures/mvp/models_skill_by_horizon.png)
+
+MAE, RMSE and R² side by side, each against persistence on the same rows (values: `figures/mvp/models_metrics.md`):
+
+![MAE, RMSE, R², known stations 2026](../figures/mvp/models_mae_rmse_r2_known_stations_2026.png)
+![MAE, RMSE, R², new stations 2026](../figures/mvp/models_mae_rmse_r2_new_stations_2026.png)
+
+- The three metrics rank the models differently. GRU: best MAE at every horizon in both regions.
+- 7 days, known stations: forest and linear lead on RMSE (CO 6.7% and 5.5% better than persistence, GRU 1.5%) and on R² (CO +4.8 and +4.0 points, GRU +1.1). Same order in Four Corners.
+- 1 day: GRU also leads on RMSE (CO 4.6%, FC 9.8%).
+- Reading: the MAE-loss GRU is closest on the typical day and misses the large changes; RMSE and R² weigh those more.
 
 New stations in 2026:
 
@@ -92,19 +104,14 @@ Skill vs persistence, 95% interval:
 | `no_static_dropout02` | dropout 0.2, no station attributes | **0.00566 ± 0.00001 (-11.8%)** | **0.01717 ± 0.00012 (-3.2%)** | 0.03281 ± 0.00028 (-1.2%) |
 | `mae_loss` | MAE loss | 0.00592 ± 0.00017 (-7.6%) | **0.01677 ± 0.00028 (-5.5%)** | **0.03204 ± 0.00006 (-3.5%)** |
 | `no_static` | no station attributes | **0.00574 ± 0.00011 (-10.5%)** | 0.01724 ± 0.00040 (-2.8%) | **0.03242 ± 0.00034 (-2.4%)** |
-| `dropout02` | dropout 0.2 | 0.00610 ± 0.00040 (-4.8%) | 0.01758 ± 0.00017 (-0.9%) | 0.03286 ± 0.00011 (-1.0%) |
-| `dropout04` | dropout 0.4 | **0.00585 ± 0.00012 (-8.7%)** | 0.01758 ± 0.00020 (-0.9%) | 0.03305 ± 0.00021 (-0.4%) |
-| `hidden128_dropout03` | dropout 0.3, 128 hidden units | **0.00579 ± 0.00006 (-9.6%)** | **0.01743 ± 0.00015 (-1.7%)** | 0.03368 ± 0.00052 (+1.4%) |
-| `seq60` | 60-day window | 0.00630 ± 0.00035 (-1.8%) | 0.01771 ± 0.00021 (-0.1%) | 0.03295 ± 0.00035 (-0.8%) |
-| `decay1e-3` | weight decay 0.001 | 0.00639 ± 0.00032 (-0.3%) | 0.01775 ± 0.00012 (+0.1%) | 0.03316 ± 0.00022 (-0.1%) |
-| `decay1e-2` | weight decay 0.01 | 0.00641 ± 0.00021 (-0.1%) | 0.01793 ± 0.00026 (+1.1%) | 0.03315 ± 0.00030 (-0.1%) |
 | `baseline` | default settings | 0.00641 ± 0.00026 | 0.01774 ± 0.00010 | 0.03320 ± 0.00034 |
 
 ![sensitivity](../figures/gru/colorado_sweep/sensitivity_settings.png)
 ![curves](../figures/gru/colorado_sweep/sensitivity_curves.png)
 
 - Sensitive to: the loss (MAE vs Huber) and the station attributes. Together −17% / −10% / −6%, and the seeds agree to 0.00002 at 1 day.
-- Not sensitive to: weight decay, a 60-day window. Inside the seed spread.
+- Table and figure: the 5 best of the 11 settings tried, plus the default. The other 6 (dropout alone, wider model, 60-day window, weight decay) are in `results/colorado/gru_sweep/sensitivity.csv`.
+- Not sensitive to: weight decay, a 60-day window. Inside the seed spread (not shown).
 - Dropout and width: help a little at 1 day, little or nothing at 3 and 7 days.
 - Seed spread of the baseline is itself 4% at 1 day (0.00612, 0.00651, 0.00661): one run is not enough to rank settings.
 - Curves: the baseline's validation error barely moves after epoch 1 and drifts up at 7 days (overfits at once); the chosen setting falls for 20 to 30 epochs at 1 and 3 days with the seeds on top of each other.
@@ -137,8 +144,7 @@ RMSE and bias at 7 days, same group:
 | tuned (chosen) | 0.0609 | 0.651 | −0.0196 | 0.0625 | 0.637 | −0.0235 |
 | tuned_dropout | 0.0606 | 0.654 | −0.0173 | 0.0622 | 0.641 | −0.0216 |
 
-![Colorado variants](../figures/gru/colorado_variants/variants_skill.png)
-![Four Corners variants](../figures/gru/four_corners_variants/variants_skill.png)
+![GRU variants, both regions](../figures/gru/variants_skill.png)
 
 - The chosen model is best or tied for best on MAE skill in both regions. The validation pick held up on test.
 - MAE loss is the change that transfers. It adds 1 to 9 points of skill in both regions, most at 3 days.
@@ -167,4 +173,4 @@ RMSE and bias at 7 days, same group:
 ## Reproduce
 
 - Train and predict: `pipeline/rnn/` (see `pipeline/README.md`). Settings sweep: `sweep.sh`; the six variants: `top.sh`.
-- Tables and figures: `pipeline/rnn/jobs/report.py`, `compare.py`, `sensitivity.py`. pandas, pyarrow, matplotlib; no Spark, no GPU.
+- Tables and figures: `pipeline/rnn/jobs/report.py`, `compare.py` (once per region for the table, then `compare.py figure` for both regions together), `sensitivity.py`; the all-model figures: `pipeline/jobs/figures.py`. pandas, pyarrow, matplotlib; no Spark, no GPU.

@@ -32,22 +32,15 @@ def load(path, device):
     return model, checkpoint
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("data")
-    ap.add_argument("runs")
-    ap.add_argument("--horizon", type=int, required=True, choices=(1, 3, 7))
-    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    args = ap.parse_args()
-    run = Path(args.runs) / f"h{args.horizon}"
-    device = torch.device(args.device)
-
+def predict_table(data, run, horizon, device, model_name="gru"):
+    """Predictions for validation and the test groups from the checkpoints in `run`.
+    data: the rnn_daily/ folder, or that table as a pandas frame."""
     model, checkpoint = load(run / "model.pt", device)
     seq_len = checkpoint["config"]["seq_len"]
-    panel = Panel(args.data, stats=checkpoint["stats"])
+    panel = Panel(data, stats=checkpoint["stats"])
     if checkpoint["config"].get("no_static"):
         panel.static = panel.static[:, :0]
-    samples = panel.samples(args.horizon, seq_len)
+    samples = panel.samples(horizon, seq_len)
     val = samples[samples["cell"] == "val"]
     test = samples[~samples["cell"].isin(["train", "val"])]
 
@@ -56,11 +49,23 @@ def main():
     parts = []
     for rows, forecaster in ((val, model), (test, test_model)):
         table = panel.describe(rows)
-        table["pred"] = predict(forecaster, panel, rows, args.horizon, seq_len, device).astype(np.float64)
+        table["pred"] = predict(forecaster, panel, rows, horizon, seq_len, device).astype(np.float64)
         parts.append(table)
     predictions = pd.concat(parts, ignore_index=True)
-    predictions["model"] = "gru"
-    predictions["horizon"] = np.int32(args.horizon)
+    predictions["model"] = model_name
+    predictions["horizon"] = np.int32(horizon)
+    return predictions
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("data")
+    ap.add_argument("runs")
+    ap.add_argument("--horizon", type=int, required=True, choices=(1, 3, 7))
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    args = ap.parse_args()
+    run = Path(args.runs) / f"h{args.horizon}"
+    predictions = predict_table(args.data, run, args.horizon, torch.device(args.device))
 
     out = run / f"gru_predictions_h{args.horizon}"
     out.mkdir(exist_ok=False)

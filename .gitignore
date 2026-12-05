@@ -24,6 +24,7 @@ southwest-parquet/
 # Spark tables fetched from the cluster: data, not results.
 # Result CSVs, run_info.json and report figures stay tracked.
 *.parquet
+*.pt
 *.crc
 _SUCCESS
 spark-warehouse/
